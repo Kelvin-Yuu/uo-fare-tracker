@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -68,6 +69,7 @@ fun UoAppRoot(
                     val selected = currentDestination?.hierarchy?.any {
                         it.route == destination.route
                     } == true
+                    val labelText = stringResource(destination.labelRes)
 
                     NavigationBarItem(
                         selected = selected,
@@ -79,12 +81,12 @@ fun UoAppRoot(
                                 } else {
                                     destination.unselectedIcon
                                 },
-                                contentDescription = destination.label,
+                                contentDescription = labelText,
                             )
                         },
                         label = {
                             Text(
-                                text = destination.label,
+                                text = labelText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

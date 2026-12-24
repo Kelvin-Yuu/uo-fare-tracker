@@ -144,6 +144,10 @@ class UserPreferencesStore(
         setSerpApiUsedCount(0)
     }
 
+    suspend fun setParserSchemaVersion(version: Int) {
+        dataStore.edit { it[KEY_PARSER_SCHEMA_VERSION] = version }
+    }
+
     private fun mapPreferences(prefs: Preferences): UserPreferences {
         return UserPreferences(
             primaryCurrency = CurrencyCode.fromNameOrDefault(
@@ -164,6 +168,7 @@ class UserPreferencesStore(
             pollIntervalMinutes = prefs[KEY_POLL_INTERVAL_MINUTES] ?: 60,
             serpApiMonthlyQuotaLimit = prefs[KEY_SERP_API_QUOTA_LIMIT] ?: 220,
             serpApiUsedCount = prefs[KEY_SERP_API_USED_COUNT] ?: 0,
+            parserSchemaVersion = prefs[KEY_PARSER_SCHEMA_VERSION] ?: 1,
         )
     }
 
@@ -180,5 +185,6 @@ class UserPreferencesStore(
         val KEY_POLL_INTERVAL_MINUTES = intPreferencesKey("poll_interval_minutes")
         val KEY_SERP_API_QUOTA_LIMIT = intPreferencesKey("serp_api_monthly_quota_limit")
         val KEY_SERP_API_USED_COUNT = intPreferencesKey("serp_api_used_count")
+        val KEY_PARSER_SCHEMA_VERSION = intPreferencesKey("parser_schema_version")
     }
 }

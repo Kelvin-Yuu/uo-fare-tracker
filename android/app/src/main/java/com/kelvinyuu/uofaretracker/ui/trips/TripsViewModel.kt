@@ -1,7 +1,10 @@
 package com.kelvinyuu.uofaretracker.ui.trips
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.AirportEntity
 import com.kelvinyuu.uofaretracker.core.database.entity.BookingOrderEntity
 import com.kelvinyuu.uofaretracker.core.database.entity.BookingOrderWithDetails
@@ -15,7 +18,9 @@ import com.kelvinyuu.uofaretracker.core.preferences.UserPreferencesStore
 import com.kelvinyuu.uofaretracker.data.repository.AirportRepository
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRateRepository
 import com.kelvinyuu.uofaretracker.data.repository.TripRepository
+import com.kelvinyuu.uofaretracker.ui.common.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -32,9 +37,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class TripsTab(val labelZh: String) {
-    UPCOMING("即将出发"),
-    ALL_HISTORY("全部/历史"),
+enum class TripsTab(@StringRes val labelRes: Int) {
+    UPCOMING(R.string.trips_tab_upcoming),
+    ALL_HISTORY(R.string.trips_tab_all),
 }
 
 data class TripsUiState(
@@ -68,6 +73,7 @@ private fun currentHktYear(): Int = LocalDate.now(ZoneId.of("Asia/Hong_Kong")).y
 
 @HiltViewModel
 class TripsViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val tripRepository: TripRepository,
     private val airportRepository: AirportRepository,
     private val exchangeRateRepository: ExchangeRateRepository,
@@ -77,8 +83,8 @@ class TripsViewModel @Inject constructor(
     private val selectedTabFlow = MutableStateFlow(TripsTab.UPCOMING)
     private val analyticsYearFlow = MutableStateFlow(currentHktYear())
 
-    private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
+    private val _snackbarMessages = MutableSharedFlow<UiText>(extraBufferCapacity = 8)
+    val snackbarMessages: SharedFlow<UiText> = _snackbarMessages.asSharedFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val analyticsSummaryFlow = analyticsYearFlow.flatMapLatest { year ->
@@ -184,10 +190,15 @@ class TripsViewModel @Inject constructor(
                     passengers = passengers,
                 )
                 _snackbarMessages.tryEmit(
-                    if (isEdit) "行程已更新，值机提醒已同步刷新" else "行程已保存，已自动设置值机与行李提醒",
+                    UiText.StringResource(
+                        if (isEdit) R.string.trips_msg_updated else R.string.trips_msg_saved,
+                    ),
                 )
             } catch (e: Exception) {
-                _snackbarMessages.tryEmit("保存行程失败：${e.localizedMessage ?: "请检查填写内容"}")
+                val detail = e.localizedMessage ?: appContext.getString(R.string.trips_msg_check_fields)
+                _snackbarMessages.tryEmit(
+                    UiText.StringResource(R.string.trips_msg_save_failed, detail),
+                )
             }
         }
     }
@@ -206,7 +217,9 @@ class TripsViewModel @Inject constructor(
                 passengers = details.passengers,
             )
             _snackbarMessages.tryEmit(
-                if (enabled) "已开启 T-48h 值机与 T-24h 行李提醒" else "已关闭该行程的值机提醒",
+                UiText.StringResource(
+                    if (enabled) R.string.trips_msg_reminder_on else R.string.trips_msg_reminder_off,
+                ),
             )
         }
     }
@@ -220,11 +233,11 @@ class TripsViewModel @Inject constructor(
     fun deleteTrip(orderId: Long) {
         viewModelScope.launch {
             tripRepository.deleteTrip(orderId)
-            _snackbarMessages.tryEmit("已删除行程并取消关联提醒")
+            _snackbarMessages.tryEmit(UiText.StringResource(R.string.trips_msg_deleted))
         }
     }
 
-    fun emitMessage(message: String) {
+    fun emitMessage(message: UiText) {
         _snackbarMessages.tryEmit(message)
     }
 

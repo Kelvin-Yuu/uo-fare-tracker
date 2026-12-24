@@ -19,6 +19,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -157,9 +159,19 @@ class HkExpressWebParser @Inject constructor(
     }
 
     fun extractPromoCode(text: String): String? {
-        val match = PROMO_CODE_REGEX.find(text) ?: return null
-        val code = match.groupValues[1].trim().uppercase(Locale.US)
-        return code.takeIf { it.length in 4..20 }
+        for (match in PROMO_CODE_REGEX.findAll(text)) {
+            val code = match.groupValues.drop(1).firstOrNull { it.isNotBlank() }
+                ?.trim()
+                ?.uppercase(Locale.US)
+                ?: continue
+            if (code.length in 4..20 &&
+                code !in PROMO_CODE_STOPWORDS &&
+                code.any { it.isDigit() }
+            ) {
+                return code
+            }
+        }
+        return null
     }
 
     fun extractDestinationIatas(text: String): List<String> {
@@ -191,13 +203,16 @@ class HkExpressWebParser @Inject constructor(
         if (bookingPeriod.isNullOrBlank()) return null to null
         val dateTimes = DATE_TIME_REGEX.findAll(bookingPeriod).mapNotNull { m ->
             runCatching {
-                LocalDateTime.of(
-                    m.groupValues[1].toInt(),
+                val year = m.groupValues[1].toInt()
+                if (year <= 1970) return@mapNotNull null
+                val epochMs = LocalDateTime.of(
+                    year,
                     m.groupValues[2].toInt(),
                     m.groupValues[3].toInt(),
                     m.groupValues[4].toInt(),
                     m.groupValues[5].toInt(),
                 ).atZone(HK_ZONE).toInstant().toEpochMilli()
+                epochMs.takeIf { it > 0L }
             }.getOrNull()
         }.toList()
         if (dateTimes.isNotEmpty()) {
@@ -206,8 +221,10 @@ class HkExpressWebParser @Inject constructor(
 
         val dates = ISO_DATE_REGEX.findAll(bookingPeriod).mapNotNull { m ->
             runCatching {
+                val year = m.groupValues[1].toInt()
+                if (year <= 1970) return@mapNotNull null
                 LocalDate.of(
-                    m.groupValues[1].toInt(),
+                    year,
                     m.groupValues[2].toInt(),
                     m.groupValues[3].toInt(),
                 )
@@ -215,7 +232,9 @@ class HkExpressWebParser @Inject constructor(
         }.toList()
         if (dates.isNotEmpty()) {
             val start = dates.getOrNull(0)?.atStartOfDay(HK_ZONE)?.toInstant()?.toEpochMilli()
+                ?.takeIf { it > 0L }
             val end = dates.getOrNull(1)?.atTime(23, 59)?.atZone(HK_ZONE)?.toInstant()?.toEpochMilli()
+                ?.takeIf { it > 0L }
             return start to end
         }
         return null to null
@@ -225,28 +244,39 @@ class HkExpressWebParser @Inject constructor(
         if (raw.isNullOrBlank()) return null
         val trimmed = raw.trim()
 
-        runCatching { OffsetDateTime.parse(trimmed).toInstant().toEpochMilli() }
-            .getOrNull()?.let { return it }
-        runCatching { Instant.parse(trimmed).toEpochMilli() }
-            .getOrNull()?.let { return it }
+        runCatching {
+            val odt = OffsetDateTime.parse(trimmed)
+            if (odt.year <= 1970) return@runCatching null
+            odt.toInstant().toEpochMilli().takeIf { it > 0L }
+        }.getOrNull()?.let { return it }
+
+        runCatching {
+            val inst = Instant.parse(trimmed)
+            if (LocalDateTime.ofInstant(inst, HK_ZONE).year <= 1970) return@runCatching null
+            inst.toEpochMilli().takeIf { it > 0L }
+        }.getOrNull()?.let { return it }
 
         ISO_DATE_REGEX.find(trimmed)?.let { m ->
             return runCatching {
+                val year = m.groupValues[1].toInt()
+                if (year <= 1970) return@runCatching null
                 LocalDate.of(
-                    m.groupValues[1].toInt(),
+                    year,
                     m.groupValues[2].toInt(),
                     m.groupValues[3].toInt(),
-                ).atStartOfDay(HK_ZONE).toInstant().toEpochMilli()
+                ).atStartOfDay(HK_ZONE).toInstant().toEpochMilli().takeIf { it > 0L }
             }.getOrNull()
         }
 
         ZH_DATE_REGEX.find(trimmed)?.let { m ->
             return runCatching {
+                val year = m.groupValues[1].toInt()
+                if (year <= 1970) return@runCatching null
                 LocalDate.of(
-                    m.groupValues[1].toInt(),
+                    year,
                     m.groupValues[2].toInt(),
                     m.groupValues[3].toInt(),
-                ).atStartOfDay(HK_ZONE).toInstant().toEpochMilli()
+                ).atStartOfDay(HK_ZONE).toInstant().toEpochMilli().takeIf { it > 0L }
             }.getOrNull()
         }
 
@@ -254,8 +284,10 @@ class HkExpressWebParser @Inject constructor(
             val day = m.groupValues[1].toIntOrNull() ?: return null
             val month = parseEnglishMonth(m.groupValues[2]) ?: return null
             val year = m.groupValues[3].toIntOrNull() ?: return null
+            if (year <= 1970) return null
             return runCatching {
                 LocalDate.of(year, month, day).atStartOfDay(HK_ZONE).toInstant().toEpochMilli()
+                    .takeIf { it > 0L }
             }.getOrNull()
         }
 
@@ -275,6 +307,22 @@ class HkExpressWebParser @Inject constructor(
         sourceId: Long?,
     ): List<PromoDealDraft> {
         val root = extractNextDataRoot(doc) ?: return emptyList()
+        val results = mutableListOf<PromoDealDraft>()
+
+        // 1. Sitecore JSS component-based extraction
+        val sitecoreOffers = mutableListOf<JsonObject>()
+        collectSitecoreOfferItems(root, sitecoreOffers)
+        for (obj in sitecoreOffers) {
+            buildDraftFromJsonObject(
+                obj = obj,
+                baseUrl = baseUrl,
+                platform = PromoPlatform.WEBSITE,
+                sourceId = sourceId,
+                isExplicitAlert = false,
+            )?.let { results.add(it) }
+        }
+
+        // 2. Legacy flat-JSON collection fallback
         val offerObjects = mutableListOf<JsonObject>()
         collectCandidateJsonObjects(
             element = root,
@@ -283,16 +331,17 @@ class HkExpressWebParser @Inject constructor(
             excludedKeys = ALERT_COLLECTION_KEYS,
             sink = offerObjects,
         )
-
-        return offerObjects.mapNotNull { obj ->
+        for (obj in offerObjects) {
             buildDraftFromJsonObject(
                 obj = obj,
                 baseUrl = baseUrl,
                 platform = PromoPlatform.WEBSITE,
                 sourceId = sourceId,
                 isExplicitAlert = false,
-            )
+            )?.let { results.add(it) }
         }
+
+        return results
     }
 
     private fun extractNextDataAlerts(
@@ -301,6 +350,23 @@ class HkExpressWebParser @Inject constructor(
         sourceId: Long?,
     ): List<PromoDealDraft> {
         val root = extractNextDataRoot(doc) ?: return emptyList()
+        val results = mutableListOf<PromoDealDraft>()
+
+        // 1. Sitecore JSS FaqSectionAccordion travel alerts
+        val sitecoreAlerts = mutableListOf<JsonObject>()
+        collectSitecoreAlertItems(root, sitecoreAlerts)
+        for (obj in sitecoreAlerts) {
+            buildDraftFromJsonObject(
+                obj = obj,
+                baseUrl = baseUrl,
+                platform = PromoPlatform.WEBSITE,
+                sourceId = sourceId,
+                isExplicitAlert = true,
+                fallbackUrl = baseUrl,
+            )?.let { results.add(it) }
+        }
+
+        // 2. Legacy flat-JSON collection fallback
         val alertObjects = mutableListOf<JsonObject>()
         collectCandidateJsonObjects(
             element = root,
@@ -309,16 +375,17 @@ class HkExpressWebParser @Inject constructor(
             excludedKeys = emptySet(),
             sink = alertObjects,
         )
-
-        return alertObjects.mapNotNull { obj ->
+        for (obj in alertObjects) {
             buildDraftFromJsonObject(
                 obj = obj,
                 baseUrl = baseUrl,
                 platform = PromoPlatform.WEBSITE,
                 sourceId = sourceId,
                 isExplicitAlert = true,
-            )
+            )?.let { results.add(it) }
         }
+
+        return results
     }
 
     private fun extractNextDataMediaItems(
@@ -347,6 +414,102 @@ class HkExpressWebParser @Inject constructor(
         }
     }
 
+    private fun collectSitecoreOfferItems(
+        element: JsonElement,
+        sink: MutableList<JsonObject>,
+    ) {
+        when (element) {
+            is JsonObject -> {
+                val componentName = element["componentName"]
+                    ?.let { (it as? JsonPrimitive)?.contentOrNull }
+                val fields = element["fields"] as? JsonObject
+                if (componentName != null && fields != null) {
+                    when (componentName) {
+                        "ThreeColumnPickingContent" -> {
+                            (fields["items"] as? JsonArray)?.forEach { item ->
+                                if (item is JsonObject && hasTitleField(item)) sink.add(item)
+                            }
+                        }
+                        "ImageWithTextBlock" -> {
+                            val items = (fields["Items"] as? JsonArray) ?: (fields["items"] as? JsonArray)
+                            items?.forEach { item ->
+                                if (item is JsonObject && hasTitleField(item)) sink.add(item)
+                            }
+                        }
+                        "CardSlider" -> {
+                            val items = (fields["items"] as? JsonArray) ?: (fields["cards"] as? JsonArray)
+                            items?.forEach { item ->
+                                if (item is JsonObject && hasTitleField(item)) sink.add(item)
+                            }
+                        }
+                        "HeroBannerCarousel" -> {
+                            (fields["banners"] as? JsonArray)?.forEach { item ->
+                                if (item is JsonObject && !shouldSkipHeroBanner(item) && hasTitleField(item)) {
+                                    sink.add(item)
+                                }
+                            }
+                        }
+                    }
+                }
+                for ((key, value) in element) {
+                    val lowerKey = key.lowercase(Locale.US)
+                    if (NOISE_KEY_FRAGMENTS.any { lowerKey.contains(it) }) continue
+                    collectSitecoreOfferItems(value, sink)
+                }
+            }
+            is JsonArray -> element.forEach { collectSitecoreOfferItems(it, sink) }
+            else -> Unit
+        }
+    }
+
+    private fun collectSitecoreAlertItems(
+        element: JsonElement,
+        sink: MutableList<JsonObject>,
+    ) {
+        when (element) {
+            is JsonObject -> {
+                val componentName = element["componentName"]
+                    ?.let { (it as? JsonPrimitive)?.contentOrNull }
+                val fields = element["fields"] as? JsonObject
+                if (componentName == "FaqSectionAccordion" && fields != null) {
+                    (fields["tabs"] as? JsonArray)?.forEach { tab ->
+                        val tabFields = (tab as? JsonObject)?.get("fields") as? JsonObject
+                        val items = tabFields?.get("items") as? JsonArray
+                        items?.forEach { item ->
+                            if (item is JsonObject && hasTitleField(item)) {
+                                sink.add(item)
+                            }
+                        }
+                    }
+                }
+                for ((key, value) in element) {
+                    val lowerKey = key.lowercase(Locale.US)
+                    if (NOISE_KEY_FRAGMENTS.any { lowerKey.contains(it) }) continue
+                    collectSitecoreAlertItems(value, sink)
+                }
+            }
+            is JsonArray -> element.forEach { collectSitecoreAlertItems(it, sink) }
+            else -> Unit
+        }
+    }
+
+    private fun shouldSkipHeroBanner(banner: JsonObject): Boolean {
+        val fields = banner["fields"] as? JsonObject
+        val ctaHref = fields?.get("cta")
+            ?.let { it as? JsonObject }
+            ?.get("value")
+            ?.let { it as? JsonObject }
+            ?.get("href")
+            ?.let { it as? JsonPrimitive }
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+        if (ctaHref.isBlank()) return true
+        val itemUrl = (banner["url"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        return ctaHref.contains("/Archive/", ignoreCase = true) ||
+            itemUrl.contains("/Archive/", ignoreCase = true)
+    }
+
     private fun collectCandidateJsonObjects(
         element: JsonElement,
         parentKey: String?,
@@ -359,6 +522,7 @@ class HkExpressWebParser @Inject constructor(
                 for ((key, value) in element) {
                     val lowerKey = key.lowercase(Locale.US)
                     if (lowerKey in excludedKeys) continue
+                    if (NOISE_KEY_FRAGMENTS.any { lowerKey.contains(it) }) continue
                     if (value is JsonArray && targetKeys.any { lowerKey.contains(it) }) {
                         value.forEach { item ->
                             if (item is JsonObject && hasTitleField(item)) {
@@ -393,20 +557,24 @@ class HkExpressWebParser @Inject constructor(
         platform: PromoPlatform,
         sourceId: Long?,
         isExplicitAlert: Boolean,
+        fallbackUrl: String = "",
     ): PromoDealDraft? {
-        val title = firstString(obj, TITLE_KEYS)?.trim()?.takeIf { it.length >= 4 } ?: return null
-        val summary = firstString(obj, SUMMARY_KEYS)?.trim().orEmpty()
-        val rawUrl = firstString(obj, URL_KEYS)?.trim().orEmpty()
+        val rawTitle = firstString(obj, TITLE_KEYS) ?: return null
+        val title = cleanRichText(rawTitle).takeIf { it.length >= 4 } ?: return null
+        val summary = firstString(obj, SUMMARY_KEYS)?.let { cleanRichText(it) }.orEmpty()
+        val rawUrl = firstUrlString(obj)?.trim().orEmpty().ifBlank { fallbackUrl }
         val resolvedUrl = resolveUrl(baseUrl, rawUrl)
-        val imageUrl = firstString(obj, IMAGE_KEYS)?.let { resolveUrl(baseUrl, it) }?.ifBlank { null }
-        val explicitPriceText = firstString(obj, PRICE_KEYS)?.trim()
+        if (isBlockedSocialOrChromeDraft(title, resolvedUrl)) return null
+
+        val imageUrl = firstImageString(obj)?.let { resolveUrl(baseUrl, it) }?.ifBlank { null }
+        val explicitPriceText = firstString(obj, PRICE_KEYS)?.let { cleanRichText(it) }?.ifBlank { null }
         val bookingPeriod = firstString(obj, BOOKING_PERIOD_KEYS)
-        val travelWindow = firstString(obj, TRAVEL_PERIOD_KEYS)?.trim()?.ifBlank { null }
+        val travelWindow = firstString(obj, TRAVEL_PERIOD_KEYS)?.let { cleanRichText(it) }?.ifBlank { null }
         val publishDateRaw = firstString(obj, PUBLISH_DATE_KEYS)
 
         val combinedText = listOfNotNull(title, summary, explicitPriceText).joinToString(" ")
         val (extractedPriceLabel, extractedPriceHkd) = extractMinPrice(combinedText)
-        val finalPriceLabel = extractedPriceLabel ?: explicitPriceText?.takeIf { it.isNotBlank() }
+        val finalPriceLabel = extractedPriceLabel ?: explicitPriceText
         val (saleStartMs, saleEndMs) = parseBookingWindow(bookingPeriod)
 
         return PromoDealDraft(
@@ -601,16 +769,39 @@ class HkExpressWebParser @Inject constructor(
         val seen = LinkedHashSet<String>()
         val result = mutableListOf<PromoDealDraft>()
         for (draft in drafts) {
-            val key = if (draft.url.isNotBlank()) {
-                draft.url.trim().lowercase(Locale.US).trimEnd('/')
+            if (isBlockedSocialOrChromeDraft(draft.title, draft.url)) continue
+            val normUrl = draft.url.trim().lowercase(Locale.US).trimEnd('/')
+            val normTitle = draft.title.trim().lowercase(Locale.ROOT)
+            val key = if (normUrl.isBlank() || isListingPageUrl(normUrl)) {
+                "$normUrl|$normTitle"
             } else {
-                draft.title.trim().lowercase(Locale.ROOT)
+                normUrl
             }
             if (seen.add(key)) {
                 result.add(draft)
             }
         }
         return result
+    }
+
+    private fun isListingPageUrl(normalizedUrl: String): Boolean {
+        val path = runCatching { URI(normalizedUrl).rawPath }.getOrNull()
+            ?.trimEnd('/')
+            ?.lowercase(Locale.US)
+            ?: return false
+        return path.endsWith("/offers") ||
+            path.endsWith("/travel-alerts") ||
+            path.endsWith("/media-centre") ||
+            path == "/zh-hk" ||
+            path == "/zh-cn" ||
+            path == "/en-hk"
+    }
+
+    private fun cleanRichText(raw: String): String {
+        return Jsoup.parseBodyFragment(raw)
+            .text()
+            .replace(Regex("""\s+"""), " ")
+            .trim()
     }
 
     private fun firstString(obj: JsonObject, keys: List<String>): String? {
@@ -621,7 +812,48 @@ class HkExpressWebParser @Inject constructor(
                 if (!value.isNullOrBlank()) return value
             }
         }
+        val fields = obj["fields"] as? JsonObject ?: return null
+        for (key in keys) {
+            val fieldElem = fields[key] ?: continue
+            if (fieldElem is JsonPrimitive && fieldElem.isString) {
+                val value = fieldElem.contentOrNull
+                if (!value.isNullOrBlank()) return value
+            } else if (fieldElem is JsonObject) {
+                val valueElem = fieldElem["value"]
+                if (valueElem is JsonPrimitive && valueElem.isString) {
+                    val value = valueElem.contentOrNull
+                    if (!value.isNullOrBlank()) return value
+                }
+            }
+        }
         return null
+    }
+
+    private fun firstUrlString(obj: JsonObject): String? {
+        val fields = obj["fields"] as? JsonObject
+        val ctaHref = fields?.get("cta")
+            ?.let { it as? JsonObject }
+            ?.get("value")
+            ?.let { it as? JsonObject }
+            ?.get("href")
+            ?.let { it as? JsonPrimitive }
+            ?.contentOrNull
+        if (!ctaHref.isNullOrBlank()) return ctaHref
+        return firstString(obj, URL_KEYS)
+    }
+
+    private fun firstImageString(obj: JsonObject): String? {
+        val fields = obj["fields"] as? JsonObject
+        if (fields != null) {
+            for (imgKey in SITECORE_IMAGE_KEYS) {
+                val imgObj = fields[imgKey] as? JsonObject ?: continue
+                val src = (imgObj["value"] as? JsonObject)?.get("src")
+                    ?.let { it as? JsonPrimitive }?.contentOrNull
+                    ?: (imgObj["src"] as? JsonPrimitive)?.contentOrNull
+                if (!src.isNullOrBlank()) return src
+            }
+        }
+        return firstString(obj, IMAGE_KEYS)
     }
 
     private fun resolveUrl(baseUrl: String, href: String): String {
@@ -653,23 +885,39 @@ class HkExpressWebParser @Inject constructor(
         const val OFFICIAL_BASE_URL = "https://www.hkexpress.com"
         const val OFFICIAL_OFFERS_HK_URL = "https://www.hkexpress.com/zh-hk/offers"
         const val OFFICIAL_OFFERS_CN_URL = "https://www.hkexpress.com/zh-cn/offers"
+        const val OFFICIAL_HOME_CN_URL = "https://www.hkexpress.com/zh-cn"
         const val OFFICIAL_MEDIA_HK_URL = "https://www.hkexpress.com/zh-hk/about-us/media-centre"
-        const val OFFICIAL_ALERTS_HK_URL = "https://www.hkexpress.com/zh-hk/"
+        const val OFFICIAL_ALERTS_HK_URL = "https://www.hkexpress.com/zh-hk/plan-your-trip/travel-alerts"
+        const val OFFICIAL_ALERTS_CN_URL = "https://www.hkexpress.com/zh-cn/plan-your-trip/travel-alerts"
 
         private val HK_ZONE: ZoneId = ZoneId.of("Asia/Hong_Kong")
 
         private val OFFER_COLLECTION_KEYS = setOf("offer", "promo", "campaign", "deal", "fare")
         private val ALERT_COLLECTION_KEYS = setOf("alert", "notice", "advisory", "travelalert")
         private val MEDIA_COLLECTION_KEYS = setOf("press", "news", "media", "article", "release")
+        private val NOISE_KEY_FRAGMENTS = setOf("social", "footer", "header", "nav", "menu", "breadcrumb")
 
         private val TITLE_KEYS = listOf("title", "headline", "heading", "name")
         private val SUMMARY_KEYS = listOf("summary", "description", "subtitle", "excerpt", "body", "content")
         private val URL_KEYS = listOf("ctaUrl", "url", "link", "href", "slug", "path")
         private val IMAGE_KEYS = listOf("imageUrl", "image", "thumbnail", "bannerImage", "heroImage")
+        private val SITECORE_IMAGE_KEYS = listOf("mobileImage", "desktopImage", "image", "thumbnail", "bannerImage", "heroImage")
         private val PRICE_KEYS = listOf("priceText", "priceLabel", "minPrice", "price", "fareText")
         private val BOOKING_PERIOD_KEYS = listOf("bookingPeriod", "salePeriod", "bookingWindow", "validPeriod")
         private val TRAVEL_PERIOD_KEYS = listOf("travelPeriod", "travelWindow", "flightPeriod")
-        private val PUBLISH_DATE_KEYS = listOf("publishDate", "publishedAt", "date", "createdAt")
+        private val PUBLISH_DATE_KEYS = listOf("publishDate", "publishedAt", "datetime", "date", "createdAt")
+
+        private val BLOCKED_SOCIAL_TOKENS = listOf(
+            "linkedin", "youtube", "youtu.be", "weibo", "xiaohongshu", "xhslink",
+            "wechat", "weixin", "facebook", "instagram", "tiktok", "twitter",
+        )
+        private val BLOCKED_X_DOMAIN_REGEX = Regex("""(?:^|[^a-z0-9])x\.com(?:[^a-z0-9]|$)""", RegexOption.IGNORE_CASE)
+
+        fun isBlockedSocialOrChromeDraft(title: String, url: String): Boolean {
+            val combined = "$title $url".lowercase(Locale.ROOT)
+            if (BLOCKED_SOCIAL_TOKENS.any { combined.contains(it) }) return true
+            return BLOCKED_X_DOMAIN_REGEX.containsMatchIn(combined)
+        }
 
         private val HKD_PRICE_REGEX = Regex(
             """(?:HK\$|HKD|港幣|港币)\s*([0-9][0-9,]*)(?:\s*(?:起|\+|up))?""",
@@ -680,8 +928,11 @@ class HkExpressWebParser @Inject constructor(
             RegexOption.IGNORE_CASE,
         )
         private val PROMO_CODE_REGEX = Regex(
-            """(?:優惠碼|优惠码|折扣碼|折扣码|Promo\s*Code|Coupon\s*Code)[\s:：#\-]*([A-Z0-9]{4,20})\b""",
+            """(?:(?:優惠碼|优惠码|折扣碼|折扣码|Promo\s*Code|Coupon\s*Code)[\s:：#\-]*([A-Z0-9]{4,20})\b|\bCode[\s:：#\-]+([A-Z0-9]{4,20})\b)""",
             RegexOption.IGNORE_CASE,
+        )
+        private val PROMO_CODE_STOPWORDS = setOf(
+            "CODE", "ONLY", "FROM", "WITH", "HERE", "FREE", "MORE",
         )
         private val IATA_TOKEN_REGEX = Regex("""\b([A-Z]{3})\b""")
         private val DATE_TIME_REGEX = Regex("""(\d{4})[-/](\d{1,2})[-/](\d{1,2})[T\s]+(\d{1,2}):(\d{2})""")
@@ -703,6 +954,8 @@ class HkExpressWebParser @Inject constructor(
         private val PARTNER_KEYWORDS = listOf(
             "klook", "kkday", "agoda", "booking.com", "expedia", "trip.com",
             "chubb", "安達保險", "安达保险", "旅遊保險", "旅游保险", "travel insurance", "insurance",
+            "axa", "安盛", "food-and-drinks", "winter-menu", "merchandise", "限定商品",
+            "昂坪", "ngong-ping", "baggage-worries", "行李无忧", "行李無憂",
             "hsbc", "滙豐", "汇丰", "信用卡", "credit card", "獎賞錢", "奖赏钱",
             "租車", "租车", "rental car", "car rental",
             "機場快線", "机场快线", "跨境巴士", "接駁巴士", "airport express",

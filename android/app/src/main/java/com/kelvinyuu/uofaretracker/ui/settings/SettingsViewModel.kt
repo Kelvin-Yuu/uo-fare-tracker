@@ -6,11 +6,14 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.FeedSourceEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
 import com.kelvinyuu.uofaretracker.core.domain.model.AppLanguage
@@ -24,6 +27,9 @@ import com.kelvinyuu.uofaretracker.data.repository.ExchangeRateRepository
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRatesSnapshot
 import com.kelvinyuu.uofaretracker.data.repository.PromoRepository
 import com.kelvinyuu.uofaretracker.data.repository.TripRepository
+import com.kelvinyuu.uofaretracker.ui.common.UiText
+import com.kelvinyuu.uofaretracker.ui.common.localizedName
+import com.kelvinyuu.uofaretracker.ui.common.localizedTitle
 import com.kelvinyuu.uofaretracker.worker.PromoSyncWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -137,8 +143,8 @@ class SettingsViewModel @Inject constructor(
         ),
     )
 
-    private val messageChannel = Channel<String>(Channel.BUFFERED)
-    val messages: Flow<String> = messageChannel.receiveAsFlow()
+    private val messageChannel = Channel<UiText>(Channel.BUFFERED)
+    val messages: Flow<UiText> = messageChannel.receiveAsFlow()
 
     val uiState: StateFlow<SettingsUiState> = combine(
         promoRepository.observeFeedSources(),
@@ -186,8 +192,11 @@ class SettingsViewModel @Inject constructor(
     fun setIncludePartnerOffers(include: Boolean) {
         viewModelScope.launch {
             userPreferencesStore.setIncludePartnerOffers(include)
-            val status = if (include) "已开启合作周边优惠显示" else "已隐藏合作周边优惠，专注机票闪促"
-            messageChannel.trySend(status)
+            messageChannel.trySend(
+                UiText.StringResource(
+                    if (include) R.string.settings_msg_partner_on else R.string.settings_msg_partner_off,
+                ),
+            )
         }
     }
 
@@ -197,18 +206,25 @@ class SettingsViewModel @Inject constructor(
             localStateFlow.update { it.copy(isTestingSources = true) }
             try {
                 val summary = promoRepository.syncAllEnabledSources(notifyNewDeals = false)
-                val msg = when {
-                    summary.sourcesChecked == 0 -> "当前没有已启用的数据源"
-                    summary.sourcesFailed == 0 -> {
-                        "源健康测试完成：${summary.sourcesSucceeded}/${summary.sourcesChecked} 正常，新增 ${summary.newDealsInserted} 条资讯"
-                    }
-                    else -> {
-                        "测试完成：${summary.sourcesSucceeded} 正常，${summary.sourcesFailed} 异常，新增 ${summary.newDealsInserted} 条"
-                    }
+                val msg: UiText = when {
+                    summary.sourcesChecked == 0 -> UiText.StringResource(R.string.settings_msg_test_none)
+                    summary.sourcesFailed == 0 -> UiText.StringResource(
+                        R.string.settings_msg_test_ok,
+                        summary.sourcesSucceeded,
+                        summary.sourcesChecked,
+                        summary.newDealsInserted,
+                    )
+                    else -> UiText.StringResource(
+                        R.string.settings_msg_test_partial,
+                        summary.sourcesSucceeded,
+                        summary.sourcesFailed,
+                        summary.newDealsInserted,
+                    )
                 }
                 messageChannel.trySend(msg)
             } catch (e: Exception) {
-                messageChannel.trySend("测试数据源失败：${e.message ?: "请检查网络连接"}")
+                val detail = e.message ?: appContext.getString(R.string.deals_msg_check_network)
+                messageChannel.trySend(UiText.StringResource(R.string.settings_msg_test_fail, detail))
             } finally {
                 localStateFlow.update { it.copy(isTestingSources = false) }
             }
@@ -229,16 +245,21 @@ class SettingsViewModel @Inject constructor(
                 val snapshot = exchangeRateRepository.refreshIfStale(force = true)
                 val cny = snapshot.ratesPerHkd[CurrencyCode.CNY] ?: ExchangeRateConverter.DEFAULT_CNY_PER_HKD
                 val mop = snapshot.ratesPerHkd[CurrencyCode.MOP] ?: ExchangeRateConverter.DEFAULT_MOP_PER_HKD
-                val note = if (snapshot.isManualOverride) {
-                    "已更新网络缓存汇率（当前仍优先使用手动汇率）"
+                val note: UiText = if (snapshot.isManualOverride) {
+                    UiText.StringResource(R.string.settings_msg_fx_manual_kept)
                 } else if (snapshot.sourceLabel == ExchangeRateRepository.SOURCE_OPEN_ER_API) {
-                    String.format(Locale.US, "汇率更新成功：1 HKD = %.4f CNY / %.4f MOP", cny, mop)
+                    UiText.StringResource(
+                        R.string.settings_msg_fx_updated,
+                        String.format(Locale.US, "%.4f", cny),
+                        String.format(Locale.US, "%.4f", mop),
+                    )
                 } else {
-                    "网络获取受限，继续使用离线参考汇率"
+                    UiText.StringResource(R.string.settings_msg_fx_offline)
                 }
                 messageChannel.trySend(note)
             } catch (e: Exception) {
-                messageChannel.trySend("更新汇率失败：${e.message ?: "网络异常"}")
+                val detail = e.message ?: appContext.getString(R.string.deals_msg_network_error)
+                messageChannel.trySend(UiText.StringResource(R.string.settings_msg_fx_fail, detail))
             } finally {
                 localStateFlow.update { it.copy(isRefreshingRates = false) }
             }
@@ -250,35 +271,45 @@ class SettingsViewModel @Inject constructor(
         val mop = mopRaw.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
 
         if (cnyRaw.isNotBlank() && (cny == null || !cny.isFinite() || cny <= 0.0)) {
-            messageChannel.trySend("请输入大于 0 的 CNY 汇率（例如 0.92）")
+            messageChannel.trySend(UiText.StringResource(R.string.settings_msg_fx_invalid_cny))
             return
         }
         if (mopRaw.isNotBlank() && (mop == null || !mop.isFinite() || mop <= 0.0)) {
-            messageChannel.trySend("请输入大于 0 的 MOP 汇率（例如 1.03）")
+            messageChannel.trySend(UiText.StringResource(R.string.settings_msg_fx_invalid_mop))
             return
         }
         if (cny == null && mop == null) {
-            messageChannel.trySend("请至少填写一项手动汇率，或点击「恢复自动汇率」")
+            messageChannel.trySend(UiText.StringResource(R.string.settings_msg_fx_need_one))
             return
         }
 
         viewModelScope.launch {
             exchangeRateRepository.setManualOverride(cnyPerHkd = cny, mopPerHkd = mop)
-            messageChannel.trySend("已启用手动固定汇率")
+            messageChannel.trySend(UiText.StringResource(R.string.settings_msg_fx_manual_saved))
         }
     }
 
     fun clearManualExchangeRates() {
         viewModelScope.launch {
             exchangeRateRepository.clearManualOverride()
-            messageChannel.trySend("已恢复自动汇率")
+            messageChannel.trySend(UiText.StringResource(R.string.settings_msg_fx_auto_restored))
         }
     }
 
     fun setAppLanguage(language: AppLanguage) {
         viewModelScope.launch {
             userPreferencesStore.setLanguage(language)
-            messageChannel.trySend("语言已切换为「${language.displayName}」")
+            val locales = if (language == AppLanguage.SYSTEM || language.languageTag.isBlank()) {
+                LocaleListCompat.getEmptyLocaleList()
+            } else {
+                LocaleListCompat.forLanguageTags(language.languageTag)
+            }
+            withContext(Dispatchers.Main) {
+                AppCompatDelegate.setApplicationLocales(locales)
+            }
+            messageChannel.trySend(
+                UiText.StringResource(R.string.settings_msg_lang_switched, language.localizedName(appContext)),
+            )
         }
     }
 
@@ -293,18 +324,20 @@ class SettingsViewModel @Inject constructor(
                 )
             }
             val label = when {
-                minutes < 60 -> "$minutes 分钟"
-                minutes % 60 == 0 -> "${minutes / 60} 小时"
-                else -> "$minutes 分钟"
+                minutes < 60 -> appContext.getString(R.string.settings_msg_poll_min, minutes)
+                minutes % 60 == 0 -> appContext.getString(R.string.settings_msg_poll_hour, minutes / 60)
+                else -> appContext.getString(R.string.settings_msg_poll_min, minutes)
             }
-            messageChannel.trySend("后台同步周期已更新为每 $label")
+            messageChannel.trySend(UiText.StringResource(R.string.settings_msg_poll_updated, label))
         }
     }
 
     fun setFlashSaleLeadMinutes(firstMinutes: Int, secondMinutes: Int) {
         viewModelScope.launch {
             userPreferencesStore.setFlashSaleLeadMinutes(firstMinutes, secondMinutes)
-            messageChannel.trySend("抢票闹钟提前提醒已设为开抢前 $firstMinutes 分钟 + $secondMinutes 分钟")
+            messageChannel.trySend(
+                UiText.StringResource(R.string.settings_msg_leads_updated, firstMinutes, secondMinutes),
+            )
         }
     }
 
@@ -316,15 +349,16 @@ class SettingsViewModel @Inject constructor(
                 val jsonPayload = tripRepository.exportBackupJson()
                 withContext(Dispatchers.IO) {
                     val outStream = appContext.contentResolver.openOutputStream(uri)
-                        ?: throw IOException("无法打开目标文件进行写入")
+                        ?: throw IOException(appContext.getString(R.string.settings_err_open_write))
                     outStream.use { stream ->
                         stream.write(jsonPayload.toByteArray(Charsets.UTF_8))
                         stream.flush()
                     }
                 }
-                messageChannel.trySend("备份导出成功（不含加密 API Key）")
+                messageChannel.trySend(UiText.StringResource(R.string.settings_msg_export_ok))
             } catch (e: Exception) {
-                messageChannel.trySend("导出备份失败：${e.message ?: "文件写入错误"}")
+                val detail = e.message ?: appContext.getString(R.string.settings_err_write_file)
+                messageChannel.trySend(UiText.StringResource(R.string.settings_msg_export_fail, detail))
             } finally {
                 localStateFlow.update { it.copy(isBackupBusy = false) }
             }
@@ -338,16 +372,17 @@ class SettingsViewModel @Inject constructor(
             try {
                 val rawJson = withContext(Dispatchers.IO) {
                     val inStream = appContext.contentResolver.openInputStream(uri)
-                        ?: throw IOException("无法读取所选文件")
+                        ?: throw IOException(appContext.getString(R.string.settings_err_open_read))
                     inStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 }
                 if (rawJson.isBlank()) {
-                    messageChannel.trySend("所选备份文件内容为空")
+                    messageChannel.trySend(UiText.StringResource(R.string.settings_msg_import_empty))
                 } else {
                     localStateFlow.update { it.copy(pendingImportJson = rawJson) }
                 }
             } catch (e: Exception) {
-                messageChannel.trySend("读取备份文件失败：${e.message ?: "文件读取错误"}")
+                val detail = e.message ?: appContext.getString(R.string.settings_err_read_file)
+                messageChannel.trySend(UiText.StringResource(R.string.settings_msg_import_read_fail, detail))
             } finally {
                 localStateFlow.update { it.copy(isBackupBusy = false) }
             }
@@ -368,17 +403,32 @@ class SettingsViewModel @Inject constructor(
                 when (val result = tripRepository.importBackupJson(rawJson, replaceExisting = replaceExisting)) {
                     is BackupImportResult.Success -> {
                         val p = result.payload
-                        val modeLabel = if (replaceExisting) "覆盖恢复" else "合并导入"
+                        val modeLabel = appContext.getString(
+                            if (replaceExisting) {
+                                R.string.settings_msg_import_mode_replace
+                            } else {
+                                R.string.settings_msg_import_mode_merge
+                            },
+                        )
                         messageChannel.trySend(
-                            "${modeLabel}成功：${p.orders.size} 笔行程、${p.segments.size} 段航班、${p.feedSources.size} 个数据源",
+                            UiText.StringResource(
+                                R.string.settings_msg_import_ok,
+                                modeLabel,
+                                p.orders.size,
+                                p.segments.size,
+                                p.feedSources.size,
+                            ),
                         )
                     }
                     is BackupImportResult.Invalid -> {
-                        messageChannel.trySend("恢复失败：${result.reason}")
+                        messageChannel.trySend(
+                            UiText.StringResource(R.string.settings_msg_import_fail, result.reason),
+                        )
                     }
                 }
             } catch (e: Exception) {
-                messageChannel.trySend("恢复失败：${e.message ?: "写入数据库异常"}")
+                val detail = e.message ?: appContext.getString(R.string.settings_err_db_write)
+                messageChannel.trySend(UiText.StringResource(R.string.settings_msg_import_fail, detail))
             } finally {
                 localStateFlow.update { it.copy(isBackupBusy = false) }
             }
@@ -396,7 +446,9 @@ class SettingsViewModel @Inject constructor(
                 secureKeyStore.putSecret(slot.storeKey, trimmed)
             }
             localStateFlow.update { it.copy(apiKeyStatuses = readApiKeyStatuses()) }
-            messageChannel.trySend("${slot.title} 已使用 AES-GCM 加密保存")
+            messageChannel.trySend(
+                UiText.StringResource(R.string.settings_msg_apikey_saved, slot.localizedTitle(appContext)),
+            )
         }
     }
 
@@ -406,11 +458,13 @@ class SettingsViewModel @Inject constructor(
                 secureKeyStore.removeSecret(slot.storeKey)
             }
             localStateFlow.update { it.copy(apiKeyStatuses = readApiKeyStatuses()) }
-            messageChannel.trySend("已清除 ${slot.title}")
+            messageChannel.trySend(
+                UiText.StringResource(R.string.settings_msg_apikey_cleared, slot.localizedTitle(appContext)),
+            )
         }
     }
 
-    fun notifyMessage(message: String) {
+    fun notifyMessage(message: UiText) {
         messageChannel.trySend(message)
     }
 

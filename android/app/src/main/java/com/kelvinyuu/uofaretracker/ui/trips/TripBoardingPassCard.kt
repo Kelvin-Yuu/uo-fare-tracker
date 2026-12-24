@@ -68,11 +68,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.AirportEntity
 import com.kelvinyuu.uofaretracker.core.database.entity.BookingOrderWithDetails
 import com.kelvinyuu.uofaretracker.core.database.entity.FlightSegmentEntity
@@ -80,6 +82,9 @@ import com.kelvinyuu.uofaretracker.core.database.entity.PassengerAllowanceEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.CheckInReminderCalculator
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
+import com.kelvinyuu.uofaretracker.ui.common.currentAppLocale
+import com.kelvinyuu.uofaretracker.ui.common.localizedBaggageWarning
+import com.kelvinyuu.uofaretracker.ui.common.localizedName
 import com.kelvinyuu.uofaretracker.ui.theme.UoAlertOrange
 import com.kelvinyuu.uofaretracker.ui.theme.UoDangerRed
 import com.kelvinyuu.uofaretracker.ui.theme.UoDealTeal
@@ -93,9 +98,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val TRIP_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM月dd日 (E)", Locale.SIMPLIFIED_CHINESE)
-private val TRIP_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-private val CHECKIN_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM月dd日 HH:mm")
+private val TRIP_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+private val CHECKIN_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.US)
+
+@Composable
+private fun rememberTripDateFormatter(): DateTimeFormatter {
+    val locale = currentAppLocale()
+    val pattern = if (locale.language.equals("zh", ignoreCase = true)) "MM月dd日 (E)" else "MMM dd (E)"
+    return remember(locale) { DateTimeFormatter.ofPattern(pattern, locale) }
+}
 
 internal fun copyTripTextToClipboard(context: Context, label: String, text: String) {
     val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
@@ -123,27 +134,28 @@ fun launchFlightCalendarIntent(
         ?: segments.firstOrNull()
         ?: return false
 
-    val originName = airportMap[primarySegment.originIata]?.nameZhHans ?: primarySegment.originIata
-    val destName = airportMap[primarySegment.destinationIata]?.nameZhHans ?: primarySegment.destinationIata
+    val originName = airportMap[primarySegment.originIata]?.localizedName(context) ?: primarySegment.originIata
+    val destName = airportMap[primarySegment.destinationIata]?.localizedName(context) ?: primarySegment.destinationIata
     val isHkgOrigin = primarySegment.originIata.equals("HKG", ignoreCase = true)
 
     val title = "HK Express ${primarySegment.flightNumber} ${primarySegment.originIata}→${primarySegment.destinationIata} ($originName-$destName)"
     val location = if (isHkgOrigin) {
-        "香港国际机场二号客运大楼 T2 · U 区值机 (HKG)"
+        context.getString(R.string.trips_cal_hkg_location)
     } else {
+        val baseLoc = context.getString(R.string.trips_cal_airport_suffix, originName, primarySegment.originIata)
         primarySegment.departureTerminal?.takeIf { it.isNotBlank() }?.let {
-            "$originName 机场 (${primarySegment.originIata}) · $it"
-        } ?: "$originName 机场 (${primarySegment.originIata})"
+            "$baseLoc · $it"
+        } ?: baseLoc
     }
 
     val description = buildString {
-        appendLine("预订参考号 (PNR): ${details.order.pnr}")
-        appendLine("购票渠道: ${details.order.bookingChannel.displayNameZhHans}")
+        appendLine(context.getString(R.string.trips_cal_pnr, details.order.pnr))
+        appendLine(context.getString(R.string.trips_cal_channel, details.order.bookingChannel.localizedName(context)))
         if (isHkgOrigin) {
-            appendLine("重要提示: 香港出发请前往二号客运大楼 T2 · U 区办理值机（起飞前 60 分钟截止）")
+            appendLine(context.getString(R.string.trips_cal_hkg_tip))
         }
         appendLine()
-        appendLine("【航段信息】")
+        appendLine(context.getString(R.string.trips_cal_segments_header))
         segments.forEachIndexed { idx, seg ->
             val depZone = resolveZoneId(seg.originTimezone)
             val arrZone = resolveZoneId(seg.destinationTimezone)
@@ -153,19 +165,27 @@ fun launchFlightCalendarIntent(
         }
         if (details.passengers.isNotEmpty()) {
             appendLine()
-            appendLine("【乘机人与行李额】")
+            appendLine(context.getString(R.string.trips_cal_passengers_header))
             details.passengers.forEach { p ->
-                val cabinText = if (p.hasCabinBag) "含7kg登机箱" else "不含登机箱(仅40×25×20cm随身包)"
-                val checkedText = if (p.checkedBagKg > 0) "托运${p.checkedBagKg}kg" else "无托运"
-                val seatText = p.seatNumber?.takeIf { it.isNotBlank() }?.let { " · 座位$it" }.orEmpty()
-                appendLine("- ${p.passengerName} (${p.fareTier.displayNameZh}): $cabinText / $checkedText$seatText")
+                val cabinText = context.getString(
+                    if (p.hasCabinBag) R.string.trips_cal_cabin_yes else R.string.trips_cal_cabin_no,
+                )
+                val checkedText = if (p.checkedBagKg > 0) {
+                    context.getString(R.string.trips_cal_checked_yes, p.checkedBagKg)
+                } else {
+                    context.getString(R.string.trips_cal_checked_no)
+                }
+                val seatText = p.seatNumber?.takeIf { it.isNotBlank() }?.let {
+                    context.getString(R.string.trips_cal_seat_suffix, it)
+                }.orEmpty()
+                appendLine("- ${p.passengerName} (${p.fareTier.localizedName(context)}): $cabinText / $checkedText$seatText")
             }
             val warnTier = details.passengers.firstOrNull { !it.hasCabinBag }?.fareTier
                 ?: details.passengers.first().fareTier
-            appendLine("行李防坑: ${warnTier.baggageWarningZh}")
+            appendLine(context.getString(R.string.trips_cal_baggage_warn, warnTier.localizedBaggageWarning(context)))
         }
         appendLine()
-        append("管理预订/值机: ${TripsViewModel.MANAGE_BOOKING_URL}")
+        append(context.getString(R.string.trips_cal_manage_url, TripsViewModel.MANAGE_BOOKING_URL))
     }
 
     val beginMs = primarySegment.departureEpochMs
@@ -220,7 +240,7 @@ fun BoardingPassTripCard(
     )
     val primaryPaidText = primaryCurrency.formatMinorUnits(convertedPaidMinor)
     val originalPaidText = if (order.currencyCode != primaryCurrency && order.totalPaidMinor > 0L) {
-        "原付 ${order.currencyCode.formatMinorUnits(order.totalPaidMinor)}"
+        stringResource(R.string.trips_bp_orig_paid, order.currencyCode.formatMinorUnits(order.totalPaidMinor))
     } else null
 
     val reminderEnabled = segments.any { it.checkInReminderEnabled }
@@ -253,7 +273,7 @@ fun BoardingPassTripCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "预订参考号 PNR",
+                                text = stringResource(R.string.trips_bp_pnr_label),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.78f),
                             )
@@ -279,7 +299,7 @@ fun BoardingPassTripCard(
                                     )
                                     Icon(
                                         imageVector = Icons.Rounded.ContentCopy,
-                                        contentDescription = "复制 PNR",
+                                        contentDescription = stringResource(R.string.trips_bp_copy_pnr_cd),
                                         tint = Color.White.copy(alpha = 0.9f),
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -317,7 +337,7 @@ fun BoardingPassTripCard(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.MoreVert,
-                                    contentDescription = "行程选项",
+                                    contentDescription = stringResource(R.string.trips_bp_options_cd),
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -327,7 +347,7 @@ fun BoardingPassTripCard(
                                 onDismissRequest = { showMenu = false },
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("编辑行程") },
+                                    text = { Text(stringResource(R.string.trips_bp_edit_trip)) },
                                     leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                                     onClick = {
                                         showMenu = false
@@ -335,7 +355,12 @@ fun BoardingPassTripCard(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("删除行程", color = MaterialTheme.colorScheme.error) },
+                                    text = {
+                                        Text(
+                                            stringResource(R.string.trips_bp_delete_trip),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
                                     leadingIcon = {
                                         Icon(
                                             Icons.Rounded.DeleteOutline,
@@ -357,16 +382,21 @@ fun BoardingPassTripCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        HeaderWhitePill(text = order.bookingChannel.displayNameZhHans)
-                        HeaderWhitePill(text = "${passengers.size.coerceAtLeast(1)} 位旅客")
-                        HeaderWhitePill(text = "${segments.size} 段航程")
+                        HeaderWhitePill(text = order.bookingChannel.localizedName())
+                        HeaderWhitePill(
+                            text = stringResource(
+                                R.string.trips_bp_pax_count,
+                                passengers.size.coerceAtLeast(1),
+                            ),
+                        )
+                        HeaderWhitePill(text = stringResource(R.string.trips_bp_seg_count, segments.size))
                         if (order.isCancelled) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = UoDangerRed,
                             ) {
                                 Text(
-                                    text = "已取消",
+                                    text = stringResource(R.string.trips_bp_cancelled),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -420,16 +450,18 @@ fun BoardingPassTripCard(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "值机与出发前自动提醒",
+                                    text = stringResource(R.string.trips_bp_reminder_title),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = if (reminderEnabled) {
-                                        "已开启 T-48h 网上值机开放 & T-24h 行李/航站楼核对"
-                                    } else {
-                                        "已关闭提醒，打开后将自动预约闹钟通知"
-                                    },
+                                    text = stringResource(
+                                        if (reminderEnabled) {
+                                            R.string.trips_bp_reminder_on_desc
+                                        } else {
+                                            R.string.trips_bp_reminder_off_desc
+                                        },
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -450,7 +482,7 @@ fun BoardingPassTripCard(
 
                 if (order.notes.isNotBlank()) {
                     Text(
-                        text = "备注：${order.notes}",
+                        text = stringResource(R.string.trips_bp_notes, order.notes),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -473,7 +505,7 @@ fun BoardingPassTripCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "管理预订 / 网上值机（自动复制 PNR）",
+                            text = stringResource(R.string.trips_bp_manage_booking_btn),
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -494,7 +526,7 @@ fun BoardingPassTripCard(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("航班动态", style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.trips_bp_flight_status_btn), style = MaterialTheme.typography.labelMedium)
                         }
 
                         FilledTonalButton(
@@ -522,7 +554,13 @@ fun BoardingPassTripCard(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (order.calendarSynced) "已同步日历" else "同步日历",
+                                text = stringResource(
+                                    if (order.calendarSynced) {
+                                        R.string.trips_bp_calendar_synced
+                                    } else {
+                                        R.string.trips_bp_calendar_sync
+                                    },
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -553,11 +591,12 @@ private fun FlightSegmentBlock(
         arrZoned.toLocalDate().atStartOfDay(),
     ).toDays().toInt()
 
+    val tripDateFmt = rememberTripDateFormatter()
     val legTag = when {
-        totalSegments == 1 -> "单程"
-        totalSegments == 2 && segmentIndex == 0 -> "去程"
-        totalSegments == 2 && segmentIndex == 1 -> "回程"
-        else -> "第 ${segmentIndex + 1} 程"
+        totalSegments == 1 -> stringResource(R.string.trips_bp_leg_single)
+        totalSegments == 2 && segmentIndex == 0 -> stringResource(R.string.trips_bp_leg_outbound)
+        totalSegments == 2 && segmentIndex == 1 -> stringResource(R.string.trips_bp_leg_return)
+        else -> stringResource(R.string.trips_bp_leg_nth, segmentIndex + 1)
     }
 
     val countdownText = formatCountdownText(segment.departureEpochMs, nowMs)
@@ -637,7 +676,7 @@ private fun FlightSegmentBlock(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = originAirport?.nameZhHans ?: segment.originIata,
+                    text = originAirport?.localizedName() ?: segment.originIata,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -651,7 +690,7 @@ private fun FlightSegmentBlock(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = depZoned.format(TRIP_DATE_FMT),
+                    text = depZoned.format(tripDateFmt),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -690,7 +729,7 @@ private fun FlightSegmentBlock(
                     textAlign = TextAlign.End,
                 )
                 Text(
-                    text = destAirport?.nameZhHans ?: segment.destinationIata,
+                    text = destAirport?.localizedName() ?: segment.destinationIata,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -710,7 +749,7 @@ private fun FlightSegmentBlock(
                     )
                     if (nextDayDiff > 0) {
                         Text(
-                            text = "+${nextDayDiff}天",
+                            text = stringResource(R.string.trips_bp_next_day, nextDayDiff),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = UoAlertOrange,
@@ -718,7 +757,7 @@ private fun FlightSegmentBlock(
                     }
                 }
                 Text(
-                    text = arrZoned.format(TRIP_DATE_FMT),
+                    text = arrZoned.format(tripDateFmt),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -746,13 +785,13 @@ private fun FlightSegmentBlock(
                     )
                     Column {
                         Text(
-                            text = "香港出发航站楼指引：香港国际机场 T2 二号客运大楼 · U 区值机",
+                            text = stringResource(R.string.trips_bp_hkg_t2_banner_title),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = UoPurple,
                         )
                         Text(
-                            text = "自助行李托运 T-75m 截止 · 柜台 T-60m 关闭 · 登机口 T-30m 关闭",
+                            text = stringResource(R.string.trips_bp_hkg_t2_banner_desc),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -781,7 +820,7 @@ private fun FlightSegmentBlock(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = timeline.checkInGuidanceZh,
+                        text = stringResource(R.string.trip_checkin_not_supported),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onErrorContainer,
@@ -816,9 +855,9 @@ private fun FlightSegmentBlock(
                     )
                     Text(
                         text = if (isOpenNow) {
-                            "T-48h 网上值机现已开放！建议尽快办理并保存电子登机牌"
+                            stringResource(R.string.trips_bp_checkin_open_now)
                         } else {
-                            "T-48h 网上值机开放：$openText（当地时间）"
+                            stringResource(R.string.trips_bp_checkin_open_at, openText)
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -847,7 +886,7 @@ private fun PassengerBaggageSection(
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = "乘机人与 UO 票价行李核对",
+                text = stringResource(R.string.trips_bp_pax_baggage_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -855,7 +894,7 @@ private fun PassengerBaggageSection(
 
         if (passengers.isEmpty()) {
             Text(
-                text = "暂未填写乘机人，可点击右上角菜单「编辑行程」补充票价档位与行李额。",
+                text = stringResource(R.string.trips_bp_no_pax_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -898,7 +937,7 @@ private fun PassengerBaggageSection(
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
                             Text(
-                                text = "${passenger.fareTier.displayNameZh} · ${passenger.fareTier.displayNameEn}",
+                                text = passenger.fareTier.localizedName(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -920,11 +959,13 @@ private fun PassengerBaggageSection(
                             },
                         ) {
                             Text(
-                                text = if (passenger.hasCabinBag) {
-                                    "含登机箱 7kg (56×36×23cm)"
-                                } else {
-                                    "不含登机箱 (仅40×25×20cm随身包)"
-                                },
+                                text = stringResource(
+                                    if (passenger.hasCabinBag) {
+                                        R.string.trips_bp_cabin_yes
+                                    } else {
+                                        R.string.trips_bp_cabin_no
+                                    },
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (passenger.hasCabinBag) UoDealTeal else UoDangerRed,
@@ -942,9 +983,9 @@ private fun PassengerBaggageSection(
                         ) {
                             Text(
                                 text = if (passenger.checkedBagKg > 0) {
-                                    "托运 ${passenger.checkedBagKg}kg"
+                                    stringResource(R.string.trips_bp_checked_yes, passenger.checkedBagKg)
                                 } else {
-                                    "无托运行李"
+                                    stringResource(R.string.trips_bp_checked_no)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
@@ -974,7 +1015,7 @@ private fun PassengerBaggageSection(
                                         modifier = Modifier.size(12.dp),
                                     )
                                     Text(
-                                        text = "座位 $seat",
+                                        text = stringResource(R.string.trips_bp_seat, seat),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = UoInfoBlue,
@@ -1018,14 +1059,17 @@ private fun PassengerBaggageSection(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (isHighRisk) {
                         Text(
-                            text = "行李防坑提醒（${warningTier.displayNameZh}不含登机箱）",
+                            text = stringResource(
+                                R.string.trips_bp_baggage_trap_title,
+                                warningTier.localizedName(),
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF92400E),
                         )
                     }
                     Text(
-                        text = warningTier.baggageWarningZh,
+                        text = warningTier.localizedBaggageWarning(),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isHighRisk) {
                             Color(0xFF78350F)
@@ -1076,17 +1120,18 @@ private fun resolveZoneId(rawZone: String): ZoneId {
     return runCatching { ZoneId.of(rawZone) }.getOrDefault(TripsViewModel.HKT_ZONE)
 }
 
+@Composable
 private fun formatCountdownText(departureEpochMs: Long, nowMs: Long): String {
     val diffMs = departureEpochMs - nowMs
-    if (diffMs <= 0L) return "已起飞"
+    if (diffMs <= 0L) return stringResource(R.string.trips_bp_departed)
     val totalMinutes = diffMs / 60_000L
     val days = totalMinutes / (24 * 60)
     val hours = (totalMinutes % (24 * 60)) / 60
     val minutes = totalMinutes % 60
     return when {
-        days > 0 -> "距起飞 ${days}天 ${hours}小时"
-        hours > 0 -> "距起飞 ${hours}小时 ${minutes}分"
-        else -> "即将起飞 (${minutes.coerceAtLeast(1)}分)"
+        days > 0 -> stringResource(R.string.trips_bp_countdown_days, days, hours)
+        hours > 0 -> stringResource(R.string.trips_bp_countdown_hours, hours, minutes)
+        else -> stringResource(R.string.trips_bp_countdown_mins, minutes.coerceAtLeast(1))
     }
 }
 

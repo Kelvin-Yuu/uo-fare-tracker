@@ -19,4 +19,5 @@ data class UserPreferences(
     val pollIntervalMinutes: Int = 60,
     val serpApiMonthlyQuotaLimit: Int = 220,
     val serpApiUsedCount: Int = 0,
+    val parserSchemaVersion: Int = 1,
 )

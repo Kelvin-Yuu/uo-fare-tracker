@@ -1,5 +1,6 @@
 package com.kelvinyuu.uofaretracker.ui.navigation
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.LocalOffer
@@ -10,6 +11,7 @@ import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.notification.UoNotificationDispatcher
 
 /**
@@ -18,31 +20,31 @@ import com.kelvinyuu.uofaretracker.core.notification.UoNotificationDispatcher
  */
 enum class UoDestination(
     val route: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
     Deals(
         route = UoNotificationDispatcher.ROUTE_DEALS,
-        label = "优惠雷达",
+        labelRes = R.string.nav_deals_radar,
         selectedIcon = Icons.Filled.LocalOffer,
         unselectedIcon = Icons.Outlined.LocalOffer,
     ),
     Tracker(
         route = UoNotificationDispatcher.ROUTE_TRACKER,
-        label = "航线追踪",
+        labelRes = R.string.nav_route_tracker,
         selectedIcon = Icons.Filled.QueryStats,
         unselectedIcon = Icons.Outlined.QueryStats,
     ),
     Trips(
         route = UoNotificationDispatcher.ROUTE_TRIPS,
-        label = "我的行程",
+        labelRes = R.string.nav_trips,
         selectedIcon = Icons.Filled.ConfirmationNumber,
         unselectedIcon = Icons.Outlined.ConfirmationNumber,
     ),
     Settings(
         route = "settings",
-        label = "采集与设置",
+        labelRes = R.string.nav_settings_collect,
         selectedIcon = Icons.Filled.Settings,
         unselectedIcon = Icons.Outlined.Settings,
     );

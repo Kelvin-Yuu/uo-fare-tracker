@@ -10,8 +10,8 @@ enum class AppLanguage(
     val languageTag: String,
     val displayName: String,
 ) {
-    ZH_HANS(languageTag = "zh-Hans", displayName = "简体中文"),
-    ZH_HANT(languageTag = "zh-Hant-HK", displayName = "繁體中文"),
+    ZH_HANS(languageTag = "zh-CN", displayName = "简体中文"),
+    ZH_HANT(languageTag = "zh-HK", displayName = "繁體中文"),
     EN(languageTag = "en", displayName = "English"),
     SYSTEM(languageTag = "", displayName = "跟随系统");
 

@@ -97,8 +97,65 @@ class PromoRepository @Inject constructor(
             if (feedSourceDao.count() == 0) {
                 feedSourceDao.insertAll(defaultOfficialSources(nowEpochMs))
             }
+            runParserSchemaMigrationIfNeededLocked(nowEpochMs)
             defaultSourcesSeeded = true
         }
+    }
+
+    suspend fun runParserSchemaMigrationIfNeeded(nowEpochMs: Long = System.currentTimeMillis()) {
+        seedMutex.withLock {
+            runParserSchemaMigrationIfNeededLocked(nowEpochMs)
+        }
+    }
+
+    private suspend fun runParserSchemaMigrationIfNeededLocked(nowEpochMs: Long) {
+        val prefs = userPreferencesStore.getSnapshot()
+        if (prefs.parserSchemaVersion >= CURRENT_PARSER_SCHEMA_VERSION) return
+
+        // 1. Delete unbookmarked/non-alarmed social-link junk rows
+        val junkIds = promoDealDao.getAll()
+            .filter { deal ->
+                !deal.isBookmarked &&
+                    !deal.isAlarmScheduled &&
+                    HkExpressWebParser.isBlockedSocialOrChromeDraft(deal.title, deal.url)
+            }
+            .map { it.id }
+        if (junkIds.isNotEmpty()) {
+            promoDealDao.deleteByIds(junkIds)
+        }
+
+        // 2. Update old OFFICIAL_ALERTS URL to OFFICIAL_ALERTS_CN_URL
+        val existingSources = feedSourceDao.getAll()
+        for (source in existingSources) {
+            if (source.type == FeedSourceType.OFFICIAL_ALERTS &&
+                source.url != HkExpressWebParser.OFFICIAL_ALERTS_CN_URL
+            ) {
+                feedSourceDao.update(
+                    source.copy(url = HkExpressWebParser.OFFICIAL_ALERTS_CN_URL),
+                )
+            }
+        }
+
+        // 3. Ensure homepage CN source exists
+        val hasHomeCn = existingSources.any {
+            it.url.trimEnd('/') == HkExpressWebParser.OFFICIAL_HOME_CN_URL.trimEnd('/')
+        }
+        if (!hasHomeCn) {
+            feedSourceDao.insert(
+                FeedSourceEntity(
+                    name = "HK Express 官网首页推荐（简体中文）",
+                    type = FeedSourceType.OFFICIAL_OFFERS_CN,
+                    platform = PromoPlatform.WEBSITE,
+                    url = HkExpressWebParser.OFFICIAL_HOME_CN_URL,
+                    enabled = true,
+                    createdAtEpochMs = nowEpochMs,
+                ),
+            )
+        }
+
+        // 4. Reset sync cursors so next sync re-fetches with the new Sitecore parser
+        feedSourceDao.resetAllSyncCursors()
+        userPreferencesStore.setParserSchemaVersion(CURRENT_PARSER_SCHEMA_VERSION)
     }
 
     suspend fun setFeedSourceEnabled(sourceId: Long, enabled: Boolean) {
@@ -133,7 +190,15 @@ class PromoRepository @Inject constructor(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): PromoSyncSummary {
         ensureDefaultSourcesSeeded(nowEpochMs)
-        val enabledSources = feedSourceDao.getEnabled()
+        val enabledSources = feedSourceDao.getEnabled().sortedBy { source ->
+            if (PromoDeduplicator.isSimplifiedChineseUrl(source.url) ||
+                source.type == FeedSourceType.OFFICIAL_OFFERS_CN
+            ) {
+                0
+            } else {
+                1
+            }
+        }
         if (enabledSources.isEmpty()) {
             return PromoSyncSummary(
                 sourcesChecked = 0,
@@ -145,7 +210,19 @@ class PromoRepository @Inject constructor(
         }
 
         val prefs = userPreferencesStore.getSnapshot()
-        val hadExistingDeals = promoDealDao.count() > 0
+        val existingDeals = promoDealDao.getAll()
+        val hadExistingDeals = existingDeals.isNotEmpty()
+        val canonicalToDeal = HashMap<String, PromoDealEntity>(existingDeals.size)
+        for (deal in existingDeals) {
+            val canonical = PromoDeduplicator.canonicalLocaleAgnosticUrl(deal.url) ?: continue
+            val current = canonicalToDeal[canonical]
+            if (current == null ||
+                (!PromoDeduplicator.isSimplifiedChineseUrl(current.url) &&
+                    PromoDeduplicator.isSimplifiedChineseUrl(deal.url))
+            ) {
+                canonicalToDeal[canonical] = deal
+            }
+        }
 
         var succeeded = 0
         var failed = 0
@@ -191,10 +268,34 @@ class PromoRepository @Inject constructor(
                             fallbackSourceId = source.id,
                             discoveredAtEpochMs = nowEpochMs,
                         )
+                        val canonicalUrl = PromoDeduplicator.canonicalLocaleAgnosticUrl(entity.url)
+                        val existingSameCanonical = canonicalUrl?.let { canonicalToDeal[it] }
+                        if (existingSameCanonical != null) {
+                            val incomingIsCn = PromoDeduplicator.isSimplifiedChineseUrl(entity.url)
+                            val existingIsCn = PromoDeduplicator.isSimplifiedChineseUrl(existingSameCanonical.url)
+                            if (incomingIsCn && !existingIsCn) {
+                                val updatedEntity = entity.copy(
+                                    id = existingSameCanonical.id,
+                                    isBookmarked = existingSameCanonical.isBookmarked,
+                                    isRead = existingSameCanonical.isRead,
+                                    isAlarmScheduled = existingSameCanonical.isAlarmScheduled,
+                                    alarmTargetEpochMs = existingSameCanonical.alarmTargetEpochMs,
+                                    discoveredAtEpochMs = existingSameCanonical.discoveredAtEpochMs,
+                                )
+                                promoDealDao.update(updatedEntity)
+                                canonicalToDeal[canonicalUrl] = updatedEntity
+                            }
+                            continue
+                        }
+
                         val insertedId = promoDealDao.insertIgnore(entity)
                         if (insertedId > 0L) {
+                            val insertedEntity = entity.copy(id = insertedId)
                             totalNewDeals++
-                            newlyInserted.add(entity.copy(id = insertedId))
+                            newlyInserted.add(insertedEntity)
+                            if (canonicalUrl != null) {
+                                canonicalToDeal[canonicalUrl] = insertedEntity
+                            }
                         }
                     }
 
@@ -369,22 +470,31 @@ class PromoRepository @Inject constructor(
 
     companion object {
         private const val MAX_NOTIFICATIONS_PER_SYNC = 3
+        const val CURRENT_PARSER_SCHEMA_VERSION = 2
 
         fun defaultOfficialSources(nowEpochMs: Long = System.currentTimeMillis()): List<FeedSourceEntity> =
             listOf(
-                FeedSourceEntity(
-                    name = "HK Express 官网优惠（繁体香港）",
-                    type = FeedSourceType.OFFICIAL_OFFERS_HK,
-                    platform = PromoPlatform.WEBSITE,
-                    url = HkExpressWebParser.OFFICIAL_OFFERS_HK_URL,
-                    enabled = true,
-                    createdAtEpochMs = nowEpochMs,
-                ),
                 FeedSourceEntity(
                     name = "HK Express 官网优惠（简体中文）",
                     type = FeedSourceType.OFFICIAL_OFFERS_CN,
                     platform = PromoPlatform.WEBSITE,
                     url = HkExpressWebParser.OFFICIAL_OFFERS_CN_URL,
+                    enabled = true,
+                    createdAtEpochMs = nowEpochMs,
+                ),
+                FeedSourceEntity(
+                    name = "HK Express 官网首页推荐（简体中文）",
+                    type = FeedSourceType.OFFICIAL_OFFERS_CN,
+                    platform = PromoPlatform.WEBSITE,
+                    url = HkExpressWebParser.OFFICIAL_HOME_CN_URL,
+                    enabled = true,
+                    createdAtEpochMs = nowEpochMs,
+                ),
+                FeedSourceEntity(
+                    name = "HK Express 官网优惠（繁体香港）",
+                    type = FeedSourceType.OFFICIAL_OFFERS_HK,
+                    platform = PromoPlatform.WEBSITE,
+                    url = HkExpressWebParser.OFFICIAL_OFFERS_HK_URL,
                     enabled = true,
                     createdAtEpochMs = nowEpochMs,
                 ),
@@ -400,7 +510,7 @@ class PromoRepository @Inject constructor(
                     name = "HK Express 重要出行通告",
                     type = FeedSourceType.OFFICIAL_ALERTS,
                     platform = PromoPlatform.WEBSITE,
-                    url = HkExpressWebParser.OFFICIAL_ALERTS_HK_URL,
+                    url = HkExpressWebParser.OFFICIAL_ALERTS_CN_URL,
                     enabled = true,
                     createdAtEpochMs = nowEpochMs,
                 ),

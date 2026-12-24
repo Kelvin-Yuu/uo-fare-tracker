@@ -48,12 +48,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.BookingOrderWithDetails
+import com.kelvinyuu.uofaretracker.ui.common.UiText
 import com.kelvinyuu.uofaretracker.ui.theme.UoPurple
 
 @Composable
@@ -73,7 +76,7 @@ fun TripsRoute(
 
     LaunchedEffect(viewModel) {
         viewModel.snackbarMessages.collect { message ->
-            snackbarHostState.showSnackbar(message)
+            snackbarHostState.showSnackbar(message.asString(context))
         }
     }
 
@@ -88,13 +91,15 @@ fun TripsRoute(
         onOpenAnalytics = { showAnalyticsDialog = true },
         onCopyPnr = { pnr ->
             copyTripTextToClipboard(context, "HK Express PNR", pnr)
-            viewModel.emitMessage("已复制 PNR：$pnr")
+            viewModel.emitMessage(UiText.StringResource(R.string.trips_msg_copied_pnr, pnr))
         },
         onToggleReminder = viewModel::toggleOrderCheckInReminder,
         onOpenManageBooking = { details ->
             if (details.order.pnr.isNotBlank()) {
                 copyTripTextToClipboard(context, "HK Express PNR", details.order.pnr)
-                viewModel.emitMessage("已复制 PNR (${details.order.pnr})，正在跳转官网管理预订")
+                viewModel.emitMessage(
+                    UiText.StringResource(R.string.trips_msg_copied_pnr_manage, details.order.pnr),
+                )
             }
             onOpenUrl(TripsViewModel.MANAGE_BOOKING_URL)
         },
@@ -109,9 +114,9 @@ fun TripsRoute(
             )
             if (launched) {
                 viewModel.markCalendarSynced(details.order.id)
-                viewModel.emitMessage("已打开系统日历写入行程与 HKG T2 U 区提示")
+                viewModel.emitMessage(UiText.StringResource(R.string.trips_msg_calendar_opened))
             } else {
-                viewModel.emitMessage("未检测到可用的系统日历应用")
+                viewModel.emitMessage(UiText.StringResource(R.string.trips_msg_no_calendar))
             }
         },
         onEditTrip = { details ->
@@ -159,11 +164,9 @@ fun TripsRoute(
     deleteCandidate?.let { candidate ->
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text("确认删除行程？") },
+            title = { Text(stringResource(R.string.trips_delete_dialog_title)) },
             text = {
-                Text(
-                    "将永久删除 PNR 为 ${candidate.order.pnr} 的订单及所有关联航段，并自动取消对应的值机闹钟提醒。",
-                )
+                Text(stringResource(R.string.trips_delete_dialog_msg, candidate.order.pnr))
             },
             confirmButton = {
                 Button(
@@ -176,12 +179,12 @@ fun TripsRoute(
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text("确认删除")
+                    Text(stringResource(R.string.trips_delete_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteCandidate = null }) {
-                    Text("取消")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -219,12 +222,12 @@ fun TripsScreen(
                 title = {
                     Column {
                         Text(
-                            text = "我的行程",
+                            text = stringResource(R.string.trips_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "登机牌 · 行李防坑 · T-48h 值机提醒",
+                            text = stringResource(R.string.trips_subtitle),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -239,11 +242,11 @@ fun TripsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.BarChart,
-                            contentDescription = "飞行账单",
+                            contentDescription = stringResource(R.string.trips_analytics_btn),
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("飞行账单", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.trips_analytics_btn), style = MaterialTheme.typography.labelMedium)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -259,7 +262,7 @@ fun TripsScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
-                    contentDescription = "添加行程",
+                    contentDescription = stringResource(R.string.action_add_trip),
                 )
             }
         },
@@ -278,7 +281,7 @@ fun TripsScreen(
                     onClick = { onSelectTab(TripsTab.UPCOMING) },
                     text = {
                         Text(
-                            text = "${TripsTab.UPCOMING.labelZh} (${uiState.upcomingTrips.size})",
+                            text = "${stringResource(TripsTab.UPCOMING.labelRes)} (${uiState.upcomingTrips.size})",
                             fontWeight = if (uiState.selectedTab == TripsTab.UPCOMING) {
                                 FontWeight.Bold
                             } else {
@@ -292,7 +295,7 @@ fun TripsScreen(
                     onClick = { onSelectTab(TripsTab.ALL_HISTORY) },
                     text = {
                         Text(
-                            text = "${TripsTab.ALL_HISTORY.labelZh} (${uiState.allTrips.size})",
+                            text = "${stringResource(TripsTab.ALL_HISTORY.labelRes)} (${uiState.allTrips.size})",
                             fontWeight = if (uiState.selectedTab == TripsTab.ALL_HISTORY) {
                                 FontWeight.Bold
                             } else {
@@ -389,14 +392,16 @@ private fun TripsEmptyState(
                 }
 
                 Text(
-                    text = if (isUpcomingTab) "暂无即将出发的行程" else "还没有记录任何行程",
+                    text = stringResource(
+                        if (isUpcomingTab) R.string.trips_empty_upcoming_title else R.string.trips_empty_all_title,
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
 
                 Text(
-                    text = "粘贴香港快运确认邮件/短信或手动录入 PNR，自动生成登机牌卡片、提醒 T-48h 网上值机、标注香港 T2 U 区值机柜台与 4 档行李防坑提示。",
+                    text = stringResource(R.string.trips_empty_desc),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -415,12 +420,12 @@ private fun TripsEmptyState(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("添加行程 / 智能粘贴导入")
+                    Text(stringResource(R.string.trips_empty_add_btn))
                 }
 
                 if (isUpcomingTab && hasHistoryTrips) {
                     TextButton(onClick = onSwitchToAll) {
-                        Text("查看全部历史行程 →")
+                        Text(stringResource(R.string.trips_empty_view_history))
                     }
                 }
             }

@@ -34,6 +34,15 @@ object PromoDeduplicator {
         "igshid",
         "source",
         "channel",
+        "icid",
+    )
+
+    private val LOCALE_PREFIX_REGEX = Regex("^/(zh-hk|zh-cn|en-hk|en-us|ja-jp|ko-kr)(?=/|$)")
+    private val SIMPLIFIED_CN_SEGMENT_REGEX = Regex("(^|/)zh-cn(/|$)", RegexOption.IGNORE_CASE)
+    private val LISTING_PATHS = setOf(
+        "/offers",
+        "/plan-your-trip/travel-alerts",
+        "/about-us/media-centre",
     )
 
     private val PUNCTUATION_REGEX = Regex("[\\p{P}\\p{S}]+")
@@ -148,11 +157,88 @@ object PromoDeduplicator {
     }
 
     /**
-     * Deduplicates a list of [PromoDealDraft] preserving first-seen order by [computeContentHash].
+     * Returns true when [url] contains the Simplified Chinese `/zh-cn` path segment.
+     */
+    fun isSimplifiedChineseUrl(url: String?): Boolean {
+        val trimmed = url?.trim().orEmpty()
+        if (trimmed.isEmpty()) return false
+        val path = runCatching { URI(trimmed).rawPath }.getOrNull() ?: trimmed
+        return SIMPLIFIED_CN_SEGMENT_REGEX.containsMatchIn(path)
+    }
+
+    /**
+     * Returns a locale-agnostic canonical URL for cross-locale deduplication on `hkexpress.com`
+     * hosts, stripping leading `/zh-hk`, `/zh-cn`, `/en-hk`, `/en-us`, `/ja-jp`, `/ko-kr` segments.
+     * Returns `null` when [url] is blank or resolves to an empty path or listing page.
+     */
+    fun canonicalLocaleAgnosticUrl(url: String?): String? {
+        val normalized = normalizeUrl(url)
+        if (normalized.isEmpty()) return null
+
+        return try {
+            val uri = URI(normalized)
+            val host = uri.host?.lowercase(Locale.US) ?: return null
+            val rawPath = (uri.rawPath ?: "").lowercase(Locale.US).trimEnd('/')
+            val strippedPath = if (host == "hkexpress.com" || host.endsWith(".hkexpress.com")) {
+                rawPath.replace(LOCALE_PREFIX_REGEX, "").trimEnd('/')
+            } else {
+                rawPath
+            }
+
+            if (strippedPath.isEmpty() || strippedPath in LISTING_PATHS) {
+                return null
+            }
+
+            val port = if (uri.port == -1 || uri.port == 80 || uri.port == 443) "" else ":${uri.port}"
+            buildString {
+                append(uri.scheme ?: "https")
+                append("://")
+                append(host)
+                append(port)
+                append(strippedPath)
+                if (!uri.rawQuery.isNullOrBlank()) {
+                    append('?')
+                    append(uri.rawQuery)
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Deduplicates a list of [PromoDealDraft] by both [computeContentHash] and non-null
+     * [canonicalLocaleAgnosticUrl], preferring Simplified Chinese URLs over other locales.
      */
     fun deduplicateDrafts(drafts: List<PromoDealDraft>): List<PromoDealDraft> {
-        val seen = HashSet<String>(drafts.size)
-        return drafts.filter { draft -> seen.add(computeContentHash(draft)) }
+        val result = ArrayList<PromoDealDraft>(drafts.size)
+        val hashToIndex = HashMap<String, Int>(drafts.size)
+        val canonicalToIndex = HashMap<String, Int>(drafts.size)
+
+        for (draft in drafts) {
+            val hash = computeContentHash(draft)
+            val canonical = canonicalLocaleAgnosticUrl(draft.url)
+            val existingIdx = hashToIndex[hash] ?: canonical?.let { canonicalToIndex[it] }
+
+            if (existingIdx == null) {
+                val idx = result.size
+                result.add(draft)
+                hashToIndex[hash] = idx
+                if (canonical != null) {
+                    canonicalToIndex[canonical] = idx
+                }
+            } else {
+                val existing = result[existingIdx]
+                if (!isSimplifiedChineseUrl(existing.url) && isSimplifiedChineseUrl(draft.url)) {
+                    result[existingIdx] = draft
+                }
+                hashToIndex[hash] = existingIdx
+                if (canonical != null) {
+                    canonicalToIndex[canonical] = existingIdx
+                }
+            }
+        }
+        return result
     }
 
     private fun sha256Hex(input: String): String {

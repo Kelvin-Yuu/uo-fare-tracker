@@ -9,21 +9,33 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.lifecycleScope
+import com.kelvinyuu.uofaretracker.core.domain.model.AppLanguage
 import com.kelvinyuu.uofaretracker.core.notification.UoNotificationDispatcher
+import com.kelvinyuu.uofaretracker.core.preferences.UserPreferencesStore
 import com.kelvinyuu.uofaretracker.ui.navigation.UoAppRoot
 import com.kelvinyuu.uofaretracker.ui.theme.UoFareTrackerTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
+
+    @Inject
+    lateinit var userPreferencesStore: UserPreferencesStore
 
     private val sharedIncomingTextState = mutableStateOf<String?>(null)
     private val pendingNavRouteState = mutableStateOf<String?>(null)
@@ -39,6 +51,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         if (savedInstanceState == null) {
+            applyStoredLocaleIfNeeded()
             requestNotificationPermissionOnFirstLaunch()
             handleIncomingIntent(intent)
         }
@@ -60,6 +73,23 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingIntent(intent)
+    }
+
+    private fun applyStoredLocaleIfNeeded() {
+        if (!AppCompatDelegate.getApplicationLocales().isEmpty) return
+        lifecycleScope.launch {
+            val language = runCatching { userPreferencesStore.getSnapshot().language }
+                .getOrDefault(AppLanguage.SYSTEM)
+            if (language != AppLanguage.SYSTEM && language.languageTag.isNotBlank()) {
+                withContext(Dispatchers.Main) {
+                    if (AppCompatDelegate.getApplicationLocales().isEmpty) {
+                        AppCompatDelegate.setApplicationLocales(
+                            LocaleListCompat.forLanguageTags(language.languageTag),
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun requestNotificationPermissionOnFirstLaunch() {
@@ -154,7 +184,7 @@ class MainActivity : ComponentActivity() {
         try {
             startActivity(fallbackIntent)
         } catch (_: Exception) {
-            Toast.makeText(this, "未找到可用的浏览器打开链接", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.error_no_browser), Toast.LENGTH_SHORT).show()
         }
     }
 

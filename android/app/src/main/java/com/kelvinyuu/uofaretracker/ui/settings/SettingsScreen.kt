@@ -1,17 +1,14 @@
 package com.kelvinyuu.uofaretracker.ui.settings
 
 import android.Manifest
-import android.app.LocaleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.LocaleList
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -94,18 +92,24 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.os.LocaleListCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.FeedSourceEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
 import com.kelvinyuu.uofaretracker.core.domain.model.AppLanguage
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRateRepository
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRatesSnapshot
+import com.kelvinyuu.uofaretracker.ui.common.UiText
+import com.kelvinyuu.uofaretracker.ui.common.localizedName
+import com.kelvinyuu.uofaretracker.ui.common.localizedPlaceholder
+import com.kelvinyuu.uofaretracker.ui.common.localizedShortName
+import com.kelvinyuu.uofaretracker.ui.common.localizedSubtitle
+import com.kelvinyuu.uofaretracker.ui.common.localizedTitle
 import com.kelvinyuu.uofaretracker.ui.theme.UoAlertOrange
 import com.kelvinyuu.uofaretracker.ui.theme.UoDangerRed
 import com.kelvinyuu.uofaretracker.ui.theme.UoDealTeal
@@ -133,7 +137,7 @@ fun SettingsRoute(
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
-            snackbarHostState.showSnackbar(message)
+            snackbarHostState.showSnackbar(message.asString(context))
         }
     }
 
@@ -180,10 +184,7 @@ fun SettingsRoute(
         onRefreshRates = viewModel::refreshExchangeRatesNow,
         onSaveManualRates = viewModel::saveManualExchangeRates,
         onClearManualRates = viewModel::clearManualExchangeRates,
-        onSelectLanguage = { language ->
-            viewModel.setAppLanguage(language)
-            applyPerAppLocale(context, language)
-        },
+        onSelectLanguage = viewModel::setAppLanguage,
         onSelectPollInterval = viewModel::setPollIntervalMinutes,
         onSelectFlashSaleLeads = viewModel::setFlashSaleLeadMinutes,
         onOpenBatterySettings = {
@@ -215,14 +216,14 @@ fun SettingsRoute(
             try {
                 exportBackupLauncher.launch("uo-fare-tracker-backup-$stamp.json")
             } catch (_: Exception) {
-                viewModel.notifyMessage("未找到可用的系统文件保存器")
+                viewModel.notifyMessage(UiText.StringResource(R.string.settings_err_no_file_saver))
             }
         },
         onImportBackup = {
             try {
                 importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             } catch (_: Exception) {
-                viewModel.notifyMessage("未找到可用的系统文件选择器")
+                viewModel.notifyMessage(UiText.StringResource(R.string.settings_err_no_file_picker))
             }
         },
         onConfirmImport = viewModel::confirmImportBackup,
@@ -270,11 +271,11 @@ private fun SettingsScreen(
                 title = {
                     Column {
                         Text(
-                            text = "采集与设置",
+                            text = stringResource(R.string.settings_title),
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = "数据源健康 · 汇率 · HyperOS 保活 · 备份与密钥",
+                            text = stringResource(R.string.settings_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -363,25 +364,23 @@ private fun SettingsScreen(
     if (uiState.hasPendingImportConfirmation) {
         AlertDialog(
             onDismissRequest = onDismissImportDialog,
-            title = { Text("选择数据恢复方式") },
+            title = { Text(stringResource(R.string.settings_import_dialog_title)) },
             text = {
-                Text(
-                    "已读取 JSON 备份文件。请选择「合并导入」（保留当前行程与订阅源并追加备份）或「覆盖恢复」（清空现有行程/源后再导入）。",
-                )
+                Text(stringResource(R.string.settings_import_dialog_msg))
             },
             confirmButton = {
                 Button(onClick = { onConfirmImport(false) }) {
-                    Text("合并导入（推荐）")
+                    Text(stringResource(R.string.settings_import_merge))
                 }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = onDismissImportDialog) {
-                        Text("取消")
+                        Text(stringResource(R.string.action_cancel))
                     }
                     TextButton(onClick = { onConfirmImport(true) }) {
                         Text(
-                            text = "覆盖恢复",
+                            text = stringResource(R.string.settings_import_replace),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -474,13 +473,13 @@ private fun FeedSourcesHealthCard(
         ) {
             SettingsSectionHeader(
                 icon = Icons.Filled.CloudSync,
-                title = "数据源健康看板",
-                subtitle = "香港快运官方繁/简活动页、媒体中心与出行通告",
+                title = stringResource(R.string.settings_sources_title),
+                subtitle = stringResource(R.string.settings_sources_subtitle),
             )
 
             if (sources.isEmpty()) {
                 Text(
-                    text = "正在初始化默认官方采集源…",
+                    text = stringResource(R.string.settings_sources_init),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -507,7 +506,7 @@ private fun FeedSourcesHealthCard(
                         strokeWidth = 2.dp,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("正在测试全部已启用源…")
+                    Text(stringResource(R.string.settings_sources_testing))
                 } else {
                     Icon(
                         imageVector = Icons.Filled.Refresh,
@@ -515,7 +514,7 @@ private fun FeedSourcesHealthCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("立即测试全部源")
+                    Text(stringResource(R.string.settings_sources_test_all))
                 }
             }
 
@@ -528,11 +527,11 @@ private fun FeedSourcesHealthCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "显示合作周边优惠（Klook/保险/信用卡）",
+                        text = stringResource(R.string.settings_partner_title),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        text = "默认关闭，仅聚焦机票闪促、新航线与重要出行通告",
+                        text = stringResource(R.string.settings_partner_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -554,22 +553,22 @@ private fun FeedSourceRow(
 ) {
     val (statusLabel, statusBg, statusFg) = when {
         !source.enabled -> Triple(
-            "已停用",
+            stringResource(R.string.settings_source_disabled),
             MaterialTheme.colorScheme.surfaceContainerHighest,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
         source.consecutiveFailures > 0 || !source.lastError.isNullOrBlank() -> Triple(
-            "异常 (${source.consecutiveFailures.coerceAtLeast(1)}次)",
+            stringResource(R.string.settings_source_error_badge, source.consecutiveFailures.coerceAtLeast(1)),
             MaterialTheme.colorScheme.errorContainer,
             MaterialTheme.colorScheme.onErrorContainer,
         )
         source.lastSuccessAtEpochMs != null -> Triple(
-            "正常",
+            stringResource(R.string.settings_source_ok),
             UoDealTeal.copy(alpha = 0.16f),
             UoDealTeal,
         )
         else -> Triple(
-            "待首次同步",
+            stringResource(R.string.settings_source_pending),
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
             MaterialTheme.colorScheme.onPrimaryContainer,
         )
@@ -597,7 +596,7 @@ private fun FeedSourceRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = source.name,
+                        text = source.localizedName(),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -625,8 +624,8 @@ private fun FeedSourceRow(
                 )
 
                 val syncTimeText = source.lastSyncedAtEpochMs?.let {
-                    "上次检查：${formatEpochMillis(it)}"
-                } ?: "尚未执行同步"
+                    stringResource(R.string.settings_source_last_sync, formatEpochMillis(it))
+                } ?: stringResource(R.string.settings_source_never_synced)
                 Text(
                     text = syncTimeText,
                     style = MaterialTheme.typography.labelSmall,
@@ -635,7 +634,7 @@ private fun FeedSourceRow(
 
                 if (!source.lastError.isNullOrBlank() && source.enabled) {
                     Text(
-                        text = "错误：${source.lastError}",
+                        text = stringResource(R.string.settings_source_error_line, source.lastError),
                         style = MaterialTheme.typography.labelSmall,
                         color = UoDangerRed,
                         maxLines = 2,
@@ -679,9 +678,10 @@ private fun CurrencyAndExchangeRateCard(
         ?: ExchangeRateConverter.DEFAULT_MOP_PER_HKD
 
     val sourceText = when {
-        ratesSnapshot.isManualOverride -> "手动固定汇率"
-        ratesSnapshot.sourceLabel == ExchangeRateRepository.SOURCE_OPEN_ER_API -> "open.er-api.com 每日缓存"
-        else -> "离线默认参考汇率"
+        ratesSnapshot.isManualOverride -> stringResource(R.string.settings_fx_manual_tag)
+        ratesSnapshot.sourceLabel == ExchangeRateRepository.SOURCE_OPEN_ER_API ->
+            stringResource(R.string.settings_fx_api_tag)
+        else -> stringResource(R.string.settings_fx_offline_tag)
     }
 
     Card(
@@ -697,8 +697,8 @@ private fun CurrencyAndExchangeRateCard(
         ) {
             SettingsSectionHeader(
                 icon = Icons.Filled.CurrencyExchange,
-                title = "币种与汇率管理",
-                subtitle = "默认以人民币显示，随时切换港币 / 澳门元",
+                title = stringResource(R.string.settings_fx_title),
+                subtitle = stringResource(R.string.settings_fx_subtitle),
             )
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -712,7 +712,7 @@ private fun CurrencyAndExchangeRateCard(
                         ),
                     ) {
                         Text(
-                            text = "${currency.displayNameZhHans} ${currency.name}",
+                            text = "${currency.localizedShortName()} ${currency.name}",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium,
@@ -737,7 +737,7 @@ private fun CurrencyAndExchangeRateCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "当前生效汇率",
+                            text = stringResource(R.string.settings_fx_effective),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Surface(
@@ -773,9 +773,12 @@ private fun CurrencyAndExchangeRateCard(
                     )
 
                     val updatedLabel = if (ratesSnapshot.updatedAtEpochMs > 0L) {
-                        "缓存更新时间：${formatEpochMillis(ratesSnapshot.updatedAtEpochMs)}"
+                        stringResource(
+                            R.string.settings_fx_updated_at,
+                            formatEpochMillis(ratesSnapshot.updatedAtEpochMs),
+                        )
                     } else {
-                        "尚未联网拉取汇率，当前使用内置安全默认值"
+                        stringResource(R.string.settings_fx_never_fetched)
                     }
                     Text(
                         text = updatedLabel,
@@ -797,7 +800,7 @@ private fun CurrencyAndExchangeRateCard(
                         strokeWidth = 2.dp,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("正在从 open.er-api.com 更新…")
+                    Text(stringResource(R.string.settings_fx_refreshing))
                 } else {
                     Icon(
                         imageVector = Icons.Filled.Refresh,
@@ -805,14 +808,14 @@ private fun CurrencyAndExchangeRateCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("立即更新汇率")
+                    Text(stringResource(R.string.settings_fx_refresh_now))
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Text(
-                text = "手动固定汇率覆盖（可选）",
+                text = stringResource(R.string.settings_fx_manual_header),
                 style = MaterialTheme.typography.titleSmall,
             )
 
@@ -849,7 +852,7 @@ private fun CurrencyAndExchangeRateCard(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("应用手动汇率")
+                    Text(stringResource(R.string.settings_fx_apply_manual))
                 }
                 OutlinedButton(
                     onClick = {
@@ -861,7 +864,7 @@ private fun CurrencyAndExchangeRateCard(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("恢复自动汇率")
+                    Text(stringResource(R.string.settings_fx_clear_manual))
                 }
             }
         }
@@ -881,17 +884,17 @@ private fun LanguageAndAlertPreferencesCard(
 ) {
     val pollOptions = remember {
         listOf(
-            30 to "30 分钟",
-            60 to "1 小时",
-            180 to "3 小时",
-            360 to "6 小时",
+            30 to R.string.settings_poll_30m,
+            60 to R.string.settings_poll_1h,
+            180 to R.string.settings_poll_3h,
+            360 to R.string.settings_poll_6h,
         )
     }
     val leadPresets = remember {
         listOf(
-            (15 to 2) to "开抢前 15 分钟 + 2 分钟（推荐）",
-            (30 to 5) to "开抢前 30 分钟 + 5 分钟",
-            (10 to 1) to "开抢前 10 分钟 + 1 分钟",
+            (15 to 2) to R.string.settings_lead_15_2,
+            (30 to 5) to R.string.settings_lead_30_5,
+            (10 to 1) to R.string.settings_lead_10_1,
         )
     }
 
@@ -908,13 +911,13 @@ private fun LanguageAndAlertPreferencesCard(
         ) {
             SettingsSectionHeader(
                 icon = Icons.Filled.Language,
-                title = "语言与提醒偏好",
-                subtitle = "应用显示语言、后台同步频率与闪促双闹钟提前量",
+                title = stringResource(R.string.settings_lang_alert_title),
+                subtitle = stringResource(R.string.settings_lang_alert_subtitle),
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "应用语言",
+                    text = stringResource(R.string.settings_language),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 FlowRow(
@@ -925,7 +928,7 @@ private fun LanguageAndAlertPreferencesCard(
                         FilterChip(
                             selected = language == option,
                             onClick = { onSelectLanguage(option) },
-                            label = { Text(option.displayName) },
+                            label = { Text(option.localizedName()) },
                         )
                     }
                 }
@@ -945,7 +948,7 @@ private fun LanguageAndAlertPreferencesCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "后台自动采集周期",
+                        text = stringResource(R.string.settings_poll_interval),
                         style = MaterialTheme.typography.titleSmall,
                     )
                 }
@@ -953,11 +956,11 @@ private fun LanguageAndAlertPreferencesCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    pollOptions.forEach { (minutes, label) ->
+                    pollOptions.forEach { (minutes, labelRes) ->
                         FilterChip(
                             selected = pollIntervalMinutes == minutes,
                             onClick = { onSelectPollInterval(minutes) },
-                            label = { Text(label) },
+                            label = { Text(stringResource(labelRes)) },
                         )
                     }
                 }
@@ -977,7 +980,7 @@ private fun LanguageAndAlertPreferencesCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "抢票精准闹钟提前提醒",
+                        text = stringResource(R.string.settings_alarm_leads),
                         style = MaterialTheme.typography.titleSmall,
                     )
                 }
@@ -988,7 +991,11 @@ private fun LanguageAndAlertPreferencesCard(
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                 ) {
                     Text(
-                        text = "当前策略：开抢前 $leadFirstMinutes 分钟 + $leadSecondMinutes 分钟 双重精准响铃提醒",
+                        text = stringResource(
+                            R.string.settings_alarm_leads_banner,
+                            leadFirstMinutes,
+                            leadSecondMinutes,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1000,12 +1007,12 @@ private fun LanguageAndAlertPreferencesCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    leadPresets.forEach { (pair, label) ->
+                    leadPresets.forEach { (pair, labelRes) ->
                         val selected = leadFirstMinutes == pair.first && leadSecondMinutes == pair.second
                         FilterChip(
                             selected = selected,
                             onClick = { onSelectFlashSaleLeads(pair.first, pair.second) },
-                            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                            label = { Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium) },
                         )
                     }
                 }
@@ -1024,10 +1031,10 @@ private fun HyperOsKeepAliveGuideCard(
 ) {
     val checklistSteps = remember {
         listOf(
-            "1. 省电策略设为「无限制」" to "防止 HyperOS/MIUI 后台冻结导致定时采集与提醒延迟",
-            "2. 开启应用「自启动」" to "设备重启或系统清理后自动恢复抢票与 T-48h 值机闹钟",
-            "3. 允许「精准闹钟」与「悬浮通知」" to "确保开抢前 15 分钟 / 2 分钟准时响铃与横幅弹出",
-            "4. 多任务界面「锁定卡片」" to "在最近任务中长按或下拉锁定本应用，防止一键清理误杀",
+            R.string.settings_hyperos_step1_title to R.string.settings_hyperos_step1_desc,
+            R.string.settings_hyperos_step2_title to R.string.settings_hyperos_step2_desc,
+            R.string.settings_hyperos_step3_title to R.string.settings_hyperos_step3_desc,
+            R.string.settings_hyperos_step4_title to R.string.settings_hyperos_step4_desc,
         )
     }
 
@@ -1049,8 +1056,8 @@ private fun HyperOsKeepAliveGuideCard(
         ) {
             SettingsSectionHeader(
                 icon = Icons.Filled.PhoneAndroid,
-                title = "小米 HyperOS / MIUI 后台保活与精准提醒",
-                subtitle = "实时检测系统权限状态，保障抢票与值机闹钟准时到达",
+                title = stringResource(R.string.settings_hyperos_title),
+                subtitle = stringResource(R.string.settings_hyperos_subtitle),
                 trailing = if (status.isXiaomiDevice) {
                     {
                         Surface(
@@ -1058,7 +1065,7 @@ private fun HyperOsKeepAliveGuideCard(
                             color = UoAlertOrange.copy(alpha = 0.16f),
                         ) {
                             Text(
-                                text = "小米设备",
+                                text = stringResource(R.string.settings_xiaomi_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = UoAlertOrange,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1073,22 +1080,22 @@ private fun HyperOsKeepAliveGuideCard(
             // Live system permission status badges
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PermissionStatusRow(
-                    label = "系统通知权限 (POST_NOTIFICATIONS)",
+                    label = stringResource(R.string.settings_perm_notif),
                     granted = status.notificationsGranted,
-                    grantedText = "已允许",
-                    deniedText = "未开启（无法弹出提醒）",
+                    grantedText = stringResource(R.string.settings_perm_notif_ok),
+                    deniedText = stringResource(R.string.settings_perm_notif_no),
                 )
                 PermissionStatusRow(
-                    label = "精准闹钟权限 (SCHEDULE_EXACT_ALARM)",
+                    label = stringResource(R.string.settings_perm_alarm),
                     granted = status.exactAlarmsAllowed,
-                    grantedText = "已授权",
-                    deniedText = "未授权（闹钟可能延迟）",
+                    grantedText = stringResource(R.string.settings_perm_alarm_ok),
+                    deniedText = stringResource(R.string.settings_perm_alarm_no),
                 )
                 PermissionStatusRow(
-                    label = "电池优化白名单 (忽略电池优化)",
+                    label = stringResource(R.string.settings_perm_battery),
                     granted = status.ignoringBatteryOptimizations,
-                    grantedText = "无限制",
-                    deniedText = "受省电限制（建议放行）",
+                    grantedText = stringResource(R.string.settings_perm_battery_ok),
+                    deniedText = stringResource(R.string.settings_perm_battery_no),
                 )
             }
 
@@ -1097,18 +1104,18 @@ private fun HyperOsKeepAliveGuideCard(
             // 4-step HyperOS/MIUI checklist
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "HyperOS / MIUI 推荐保活清单",
+                    text = stringResource(R.string.settings_hyperos_checklist),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                checklistSteps.forEach { (stepTitle, stepDesc) ->
+                checklistSteps.forEach { (stepTitleRes, stepDescRes) ->
                     Column(modifier = Modifier.padding(vertical = 2.dp)) {
                         Text(
-                            text = stepTitle,
+                            text = stringResource(stepTitleRes),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = stepDesc,
+                            text = stringResource(stepDescRes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1133,7 +1140,7 @@ private fun HyperOsKeepAliveGuideCard(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("电池无限制", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_btn_battery), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     FilledTonalButton(
                         onClick = onOpenExactAlarmSettings,
@@ -1146,7 +1153,7 @@ private fun HyperOsKeepAliveGuideCard(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("精准闹钟", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_btn_exact_alarm), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Row(
@@ -1164,7 +1171,7 @@ private fun HyperOsKeepAliveGuideCard(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("通知与悬浮", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_btn_notif), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = onOpenAppDetailsSettings,
@@ -1177,7 +1184,7 @@ private fun HyperOsKeepAliveGuideCard(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("自启动/详情", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_btn_app_details), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1252,12 +1259,12 @@ private fun LocalBackupAndRestoreCard(
         ) {
             SettingsSectionHeader(
                 icon = Icons.Filled.Backup,
-                title = "本地数据备份与恢复",
-                subtitle = "纯本地离线管理，支持导出/导入行程、订阅源与追踪航线 JSON",
+                title = stringResource(R.string.settings_backup_title),
+                subtitle = stringResource(R.string.settings_backup_subtitle),
             )
 
             Text(
-                text = "无需登录账号，所有数据均保存在本机 Room 数据库中。更换手机或重装前可一键导出 JSON 备份文件，随时无损恢复。",
+                text = stringResource(R.string.settings_backup_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1286,7 +1293,7 @@ private fun LocalBackupAndRestoreCard(
                         )
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("导出 JSON")
+                    Text(stringResource(R.string.settings_export_json))
                 }
 
                 OutlinedButton(
@@ -1301,7 +1308,7 @@ private fun LocalBackupAndRestoreCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("导入恢复")
+                    Text(stringResource(R.string.settings_import_restore))
                 }
             }
         }
@@ -1327,8 +1334,8 @@ private fun SecureApiKeyVaultCard(
         ) {
             SettingsSectionHeader(
                 icon = Icons.Filled.Security,
-                title = "API Key 安全配置预留区",
-                subtitle = "M2/M3 Ready · Android Keystore AES-256-GCM 本机加密",
+                title = stringResource(R.string.settings_apikey_title),
+                subtitle = stringResource(R.string.settings_apikey_subtitle),
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1355,7 +1362,7 @@ private fun SecureApiKeyVaultCard(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Text(
-                                        text = status.slot.title,
+                                        text = status.slot.localizedTitle(),
                                         style = MaterialTheme.typography.titleSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1374,7 +1381,7 @@ private fun SecureApiKeyVaultCard(
                                     }
                                 }
                                 Text(
-                                    text = status.slot.subtitle,
+                                    text = status.slot.localizedSubtitle(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1393,9 +1400,12 @@ private fun SecureApiKeyVaultCard(
                                     ) {
                                         Text(
                                             text = if (status.isConfigured) {
-                                                "已配置 ${status.maskedHint.orEmpty()}".trim()
+                                                stringResource(
+                                                    R.string.settings_apikey_configured,
+                                                    status.maskedHint.orEmpty(),
+                                                ).trim()
                                             } else {
-                                                "未配置"
+                                                stringResource(R.string.settings_apikey_unconfigured)
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (status.isConfigured) {
@@ -1414,14 +1424,22 @@ private fun SecureApiKeyVaultCard(
                                     IconButton(onClick = { onClearSlot(status.slot) }) {
                                         Icon(
                                             imageVector = Icons.Filled.DeleteOutline,
-                                            contentDescription = "清除密钥",
+                                            contentDescription = stringResource(R.string.settings_apikey_clear_cd),
                                             tint = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
                                 }
                                 TextButton(onClick = { onConfigureSlot(status.slot) }) {
-                                    Text(if (status.isConfigured) "修改" else "配置")
+                                    Text(
+                                        stringResource(
+                                            if (status.isConfigured) {
+                                                R.string.settings_apikey_edit
+                                            } else {
+                                                R.string.settings_apikey_configure
+                                            },
+                                        ),
+                                    )
                                 }
                             }
                         }
@@ -1440,7 +1458,7 @@ private fun SecureApiKeyVaultCard(
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
-                    text = "所有密钥仅在本机加密保存，绝不上传第三方服务器，也不会被写入 JSON 备份文件。",
+                    text = stringResource(R.string.settings_apikey_security_note),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1463,17 +1481,17 @@ private fun ApiKeyEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("配置 ${slot.title}") },
+        title = { Text(stringResource(R.string.settings_apikey_dialog_title, slot.localizedTitle())) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = slot.subtitle,
+                    text = slot.localizedSubtitle(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (isCurrentlyConfigured && !maskedHint.isNullOrBlank()) {
                     Text(
-                        text = "当前已加密保存：$maskedHint（输入新密钥将直接覆盖）",
+                        text = stringResource(R.string.settings_apikey_dialog_saved_hint, maskedHint),
                         style = MaterialTheme.typography.labelMedium,
                         color = UoDealTeal,
                     )
@@ -1482,7 +1500,7 @@ private fun ApiKeyEditDialog(
                     value = inputText,
                     onValueChange = { inputText = it },
                     label = { Text("API Key / Token") },
-                    placeholder = { Text(slot.placeholder) },
+                    placeholder = { Text(slot.localizedPlaceholder()) },
                     singleLine = true,
                     visualTransformation = if (showPlainText) {
                         VisualTransformation.None
@@ -1497,7 +1515,13 @@ private fun ApiKeyEditDialog(
                                 } else {
                                     Icons.Filled.Visibility
                                 },
-                                contentDescription = if (showPlainText) "隐藏密钥" else "显示密钥",
+                                contentDescription = stringResource(
+                                    if (showPlainText) {
+                                        R.string.settings_apikey_hide_cd
+                                    } else {
+                                        R.string.settings_apikey_show_cd
+                                    },
+                                ),
                             )
                         }
                     },
@@ -1510,18 +1534,21 @@ private fun ApiKeyEditDialog(
                 onClick = { onSave(inputText) },
                 enabled = inputText.isNotBlank(),
             ) {
-                Text("加密保存")
+                Text(stringResource(R.string.settings_apikey_save_btn))
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (isCurrentlyConfigured) {
                     TextButton(onClick = onClear) {
-                        Text("清除密钥", color = MaterialTheme.colorScheme.error)
+                        Text(
+                            stringResource(R.string.settings_apikey_clear_btn),
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("取消")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         },
@@ -1529,12 +1556,12 @@ private fun ApiKeyEditDialog(
 }
 
 private fun formatEpochMillis(epochMs: Long): String {
-    if (epochMs <= 0L) return "未知"
+    if (epochMs <= 0L) return "-"
     return runCatching {
         DATE_TIME_FORMATTER.format(
             Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()),
         )
-    }.getOrDefault("未知")
+    }.getOrDefault("-")
 }
 
 private fun sanitizeRateInput(raw: String): String {
@@ -1551,32 +1578,6 @@ private fun sanitizeRateInput(raw: String): String {
     return builder.toString().take(8)
 }
 
-private fun applyPerAppLocale(context: Context, language: AppLanguage) {
-    val tag = when (language) {
-        AppLanguage.ZH_HANS -> "zh-CN"
-        AppLanguage.ZH_HANT -> "zh-HK"
-        AppLanguage.EN -> "en"
-        AppLanguage.SYSTEM -> ""
-    }
-    runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val localeManager = context.getSystemService(LocaleManager::class.java)
-            localeManager?.applicationLocales = if (tag.isEmpty()) {
-                LocaleList.getEmptyLocaleList()
-            } else {
-                LocaleList.forLanguageTags(tag)
-            }
-        } else {
-            val locales = if (tag.isEmpty()) {
-                LocaleListCompat.getEmptyLocaleList()
-            } else {
-                LocaleListCompat.forLanguageTags(tag)
-            }
-            AppCompatDelegate.setApplicationLocales(locales)
-        }
-    }
-}
-
 private fun buildAppDetailsIntent(context: Context): Intent = Intent(
     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
     Uri.parse("package:${context.packageName}"),
@@ -1584,7 +1585,7 @@ private fun buildAppDetailsIntent(context: Context): Intent = Intent(
 
 private fun openBatteryOptimizationSettings(
     context: Context,
-    onError: (String) -> Unit,
+    onError: (UiText) -> Unit,
 ) {
     val hasDirectPermission = ContextCompat.checkSelfPermission(
         context,
@@ -1606,12 +1607,12 @@ private fun openBatteryOptimizationSettings(
         )
         add(buildAppDetailsIntent(context))
     }
-    launchFirstWorkingIntent(context, candidates, "无法自动打开电池优化页面，请手动在系统设置中放行", onError)
+    launchFirstWorkingIntent(context, candidates, UiText.StringResource(R.string.settings_err_open_battery), onError)
 }
 
 private fun openExactAlarmSettings(
     context: Context,
-    onError: (String) -> Unit,
+    onError: (UiText) -> Unit,
 ) {
     val candidates = buildList {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1624,12 +1625,12 @@ private fun openExactAlarmSettings(
         }
         add(buildAppDetailsIntent(context))
     }
-    launchFirstWorkingIntent(context, candidates, "当前系统无需或不支持单独配置精准闹钟页面", onError)
+    launchFirstWorkingIntent(context, candidates, UiText.StringResource(R.string.settings_err_open_alarm), onError)
 }
 
 private fun openAppNotificationSettings(
     context: Context,
-    onError: (String) -> Unit,
+    onError: (UiText) -> Unit,
 ) {
     val candidates = listOf(
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -1637,17 +1638,17 @@ private fun openAppNotificationSettings(
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         buildAppDetailsIntent(context),
     )
-    launchFirstWorkingIntent(context, candidates, "无法打开通知设置页，请在系统设置中检查应用通知", onError)
+    launchFirstWorkingIntent(context, candidates, UiText.StringResource(R.string.settings_err_open_notif), onError)
 }
 
 private fun openAppDetailsSettings(
     context: Context,
-    onError: (String) -> Unit,
+    onError: (UiText) -> Unit,
 ) {
     launchFirstWorkingIntent(
         context = context,
         candidates = listOf(buildAppDetailsIntent(context)),
-        fallbackError = "无法打开应用详情设置页",
+        fallbackError = UiText.StringResource(R.string.settings_err_open_details),
         onError = onError,
     )
 }
@@ -1655,8 +1656,8 @@ private fun openAppDetailsSettings(
 private fun launchFirstWorkingIntent(
     context: Context,
     candidates: List<Intent>,
-    fallbackError: String,
-    onError: (String) -> Unit,
+    fallbackError: UiText,
+    onError: (UiText) -> Unit,
 ) {
     for (intent in candidates) {
         try {

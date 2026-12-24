@@ -11,9 +11,9 @@ import javax.inject.Singleton
 /**
  * Official HK Express web adapter supporting:
  * - [FeedSourceType.OFFICIAL_OFFERS_HK] (`/zh-hk/offers`)
- * - [FeedSourceType.OFFICIAL_OFFERS_CN] (`/zh-cn/offers`)
+ * - [FeedSourceType.OFFICIAL_OFFERS_CN] (`/zh-cn/offers` and `/zh-cn` homepage)
  * - [FeedSourceType.OFFICIAL_MEDIA_HK] (`/zh-hk/about-us/media-centre`)
- * - [FeedSourceType.OFFICIAL_ALERTS] (homepage/header Important Travel Alerts)
+ * - [FeedSourceType.OFFICIAL_ALERTS] (`/zh-cn/plan-your-trip/travel-alerts`)
  *
  * Uses conditional GET (`ETag` / `Last-Modified`) via [ConditionalHttpClient].
  */

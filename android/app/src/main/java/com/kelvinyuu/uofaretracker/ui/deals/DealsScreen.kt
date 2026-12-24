@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Clear
@@ -47,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,11 +60,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.PromoDealEntity
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import com.kelvinyuu.uofaretracker.ui.theme.UoPurple
@@ -86,7 +91,7 @@ fun DealsRoute(
 
     LaunchedEffect(viewModel) {
         viewModel.snackbarMessages.collect { message ->
-            snackbarHostState.showSnackbar(message)
+            snackbarHostState.showSnackbar(message.asString(context))
         }
     }
 
@@ -112,9 +117,9 @@ fun DealsRoute(
         },
         onToggleBookmark = viewModel::toggleBookmark,
         onCopyPromoCode = { code ->
-            copyTextToClipboard(context, "HK Express 优惠码", code)
+            copyTextToClipboard(context, context.getString(R.string.deals_clipboard_promo_label), code)
             scope.launch {
-                snackbarHostState.showSnackbar("已复制优惠码：$code")
+                snackbarHostState.showSnackbar(context.getString(R.string.deals_copied_promo_code, code))
             }
         },
         onOpenDealUrl = { deal, url ->
@@ -200,12 +205,12 @@ fun DealsScreen(
                 title = {
                     Column {
                         Text(
-                            text = "优惠雷达",
+                            text = stringResource(R.string.deals_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "HK Express 官网 · 航线 · 通告聚合",
+                            text = stringResource(R.string.deals_subtitle),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -225,15 +230,15 @@ fun DealsScreen(
                                 strokeWidth = 2.dp,
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("同步中", style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.deals_syncing), style = MaterialTheme.typography.labelMedium)
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.Sync,
-                                contentDescription = "立即同步",
+                                contentDescription = stringResource(R.string.deals_sync_now),
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text("立即同步", style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.deals_sync_now), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 },
@@ -250,7 +255,7 @@ fun DealsScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
-                    contentDescription = "手动录入优惠",
+                    contentDescription = stringResource(R.string.deals_add_manual_cd),
                 )
             }
         },
@@ -270,9 +275,9 @@ fun DealsScreen(
             ) {
                 Text(
                     text = if (uiState.deals.isEmpty()) {
-                        "等待同步最新优惠"
+                        stringResource(R.string.deals_waiting_sync)
                     } else {
-                        "共 ${uiState.deals.size} 条情报 · 实时换算"
+                        stringResource(R.string.deals_count_summary, uiState.deals.size)
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -289,7 +294,7 @@ fun DealsScreen(
                 onValueChange = onSearchQueryChange,
                 placeholder = {
                     Text(
-                        text = "搜索航点 (NRT/KIX/东京)、优惠码或关键词",
+                        text = stringResource(R.string.deals_search_placeholder),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 },
@@ -305,7 +310,7 @@ fun DealsScreen(
                         IconButton(onClick = { onSearchQueryChange("") }) {
                             Icon(
                                 imageVector = Icons.Rounded.Clear,
-                                contentDescription = "清除搜索",
+                                contentDescription = stringResource(R.string.action_clear_search),
                             )
                         }
                     }
@@ -336,7 +341,7 @@ fun DealsScreen(
                         onClick = { onSelectFilter(filter) },
                         label = {
                             Text(
-                                text = filter.labelZh,
+                                text = stringResource(filter.labelRes),
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         },
@@ -348,43 +353,50 @@ fun DealsScreen(
                 }
             }
 
-            // Main content list or empty state
-            if (uiState.deals.isEmpty()) {
-                DealsEmptyState(
-                    hasAnyDeals = uiState.totalAvailableCount > 0,
-                    isSyncing = uiState.isSyncing,
-                    onSyncNow = onSyncNow,
-                    onResetFilters = onResetFilters,
-                    onOpenManualSheet = onOpenManualSheet,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 20.dp),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 8.dp,
-                        bottom = 88.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(
-                        items = uiState.deals,
-                        key = { it.id },
-                    ) { deal ->
-                        PromoDealCard(
-                            deal = deal,
-                            primaryCurrency = uiState.primaryCurrency,
-                            ratesPerHkd = uiState.ratesPerHkd,
-                            onToggleBookmark = { onToggleBookmark(deal.id) },
-                            onCopyPromoCode = onCopyPromoCode,
-                            onOpenUrl = { url -> onOpenDealUrl(deal, url) },
-                            onClickAlarm = { onClickAlarm(deal) },
-                            onDelete = { onDeleteDeal(deal.id) },
-                        )
+            // Main content list or empty state wrapped in PullToRefreshBox
+            PullToRefreshBox(
+                isRefreshing = uiState.isSyncing,
+                onRefresh = onSyncNow,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (uiState.deals.isEmpty()) {
+                    DealsEmptyState(
+                        hasAnyDeals = uiState.totalAvailableCount > 0,
+                        isSyncing = uiState.isSyncing,
+                        onSyncNow = onSyncNow,
+                        onResetFilters = onResetFilters,
+                        onOpenManualSheet = onOpenManualSheet,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 24.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 88.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(
+                            items = uiState.deals,
+                            key = { it.id },
+                        ) { deal ->
+                            PromoDealCard(
+                                deal = deal,
+                                primaryCurrency = uiState.primaryCurrency,
+                                ratesPerHkd = uiState.ratesPerHkd,
+                                onToggleBookmark = { onToggleBookmark(deal.id) },
+                                onCopyPromoCode = onCopyPromoCode,
+                                onOpenUrl = { url -> onOpenDealUrl(deal, url) },
+                                onClickAlarm = { onClickAlarm(deal) },
+                                onDelete = { onDeleteDeal(deal.id) },
+                            )
+                        }
                     }
                 }
             }
@@ -438,7 +450,11 @@ private fun DealsEmptyState(
                 }
 
                 Text(
-                    text = if (hasAnyDeals) "没有匹配的优惠情报" else "雷达已就绪，点击同步最新优惠",
+                    text = if (hasAnyDeals) {
+                        stringResource(R.string.deals_empty_filtered_title)
+                    } else {
+                        stringResource(R.string.deals_empty_initial_title)
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -446,9 +462,9 @@ private fun DealsEmptyState(
 
                 Text(
                     text = if (hasAnyDeals) {
-                        "尝试切换分类筛选或清空搜索关键词。"
+                        stringResource(R.string.deals_empty_filtered_desc)
                     } else {
-                        "立即抓取香港快运官网机票大促、新航线新闻稿与重要出行通告，支持一键设抢票闹钟；也可手动粘贴小红书/微信优惠文案。"
+                        stringResource(R.string.deals_empty_initial_desc)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -462,7 +478,7 @@ private fun DealsEmptyState(
                         onClick = onResetFilters,
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Text("重置筛选条件")
+                        Text(stringResource(R.string.deals_reset_filters))
                     }
                 } else {
                     Button(
@@ -478,7 +494,7 @@ private fun DealsEmptyState(
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("正在抓取香港快运官网...")
+                            Text(stringResource(R.string.deals_syncing_official))
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
@@ -486,7 +502,7 @@ private fun DealsEmptyState(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("立即同步官网优惠")
+                            Text(stringResource(R.string.deals_sync_official_btn))
                         }
                     }
 
@@ -501,7 +517,7 @@ private fun DealsEmptyState(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("手动录入 / 粘贴小红书微信优惠")
+                        Text(stringResource(R.string.deals_manual_paste_btn))
                     }
                 }
             }

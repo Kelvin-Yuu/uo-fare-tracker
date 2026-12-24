@@ -15,6 +15,9 @@ interface PromoDealDao {
     @Query("SELECT * FROM promo_deals ORDER BY COALESCE(publishedAtEpochMs, discoveredAtEpochMs) DESC, id DESC")
     fun observeAll(): Flow<List<PromoDealEntity>>
 
+    @Query("SELECT * FROM promo_deals ORDER BY COALESCE(publishedAtEpochMs, discoveredAtEpochMs) DESC, id DESC")
+    suspend fun getAll(): List<PromoDealEntity>
+
     @Query(
         """
         SELECT * FROM promo_deals
@@ -119,6 +122,9 @@ interface PromoDealDao {
 
     @Query("DELETE FROM promo_deals WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM promo_deals WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     @Query(
         """

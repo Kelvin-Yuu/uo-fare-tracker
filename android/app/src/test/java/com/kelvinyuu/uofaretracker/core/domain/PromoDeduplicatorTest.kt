@@ -5,7 +5,10 @@ import com.kelvinyuu.uofaretracker.core.domain.model.PromoCategory
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoDealDraft
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoPlatform
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZonedDateTime
 
@@ -84,5 +87,43 @@ class PromoDeduplicatorTest {
         assertEquals(2, result.size)
         assertEquals("HK\$88 起", result[0].minPriceLabel)
         assertEquals(PromoCategory.NEW_ROUTE, result[1].category)
+    }
+
+    @Test
+    fun `canonicalLocaleAgnosticUrl strips locale prefix and ignores listing pages`() {
+        val hk = PromoDeduplicator.canonicalLocaleAgnosticUrl(
+            "https://www.hkexpress.com/zh-hk/offers/japan-flash?icid=hero&utm_source=web",
+        )
+        val cn = PromoDeduplicator.canonicalLocaleAgnosticUrl(
+            "https://www.hkexpress.com/zh-cn/offers/japan-flash/",
+        )
+        assertEquals("https://www.hkexpress.com/offers/japan-flash", hk)
+        assertEquals(hk, cn)
+
+        assertNull(PromoDeduplicator.canonicalLocaleAgnosticUrl("https://www.hkexpress.com/zh-cn/offers"))
+        assertNull(PromoDeduplicator.canonicalLocaleAgnosticUrl("https://www.hkexpress.com/zh-hk/plan-your-trip/travel-alerts"))
+        assertNull(PromoDeduplicator.canonicalLocaleAgnosticUrl("https://www.hkexpress.com/zh-cn"))
+    }
+
+    @Test
+    fun `deduplicateDrafts prefers Simplified Chinese over Traditional Chinese for same canonical path`() {
+        val hkDraft = PromoDealDraft(
+            platform = PromoPlatform.WEBSITE,
+            category = PromoCategory.FLASH_SALE,
+            title = "日本限時閃促",
+            url = "https://www.hkexpress.com/zh-hk/offers/japan-flash",
+        )
+        val cnDraft = PromoDealDraft(
+            platform = PromoPlatform.WEBSITE,
+            category = PromoCategory.FLASH_SALE,
+            title = "日本限时闪促",
+            url = "https://www.hkexpress.com/zh-cn/offers/japan-flash",
+        )
+
+        val deduped = PromoDeduplicator.deduplicateDrafts(listOf(hkDraft, cnDraft))
+        assertEquals(1, deduped.size)
+        assertTrue(PromoDeduplicator.isSimplifiedChineseUrl(deduped[0].url))
+        assertEquals("日本限时闪促", deduped[0].title)
+        assertFalse(PromoDeduplicator.isSimplifiedChineseUrl(hkDraft.url))
     }
 }

@@ -75,18 +75,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.AirportEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
 import com.kelvinyuu.uofaretracker.core.domain.calculator.LccCostBreakdown
 import com.kelvinyuu.uofaretracker.core.domain.calculator.TierCostComparison
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
+import com.kelvinyuu.uofaretracker.ui.common.currentAppLocale
+import com.kelvinyuu.uofaretracker.ui.common.localizedBaggageWarning
+import com.kelvinyuu.uofaretracker.ui.common.localizedLabel
+import com.kelvinyuu.uofaretracker.ui.common.localizedName
+import com.kelvinyuu.uofaretracker.ui.common.localizedShortName
 import com.kelvinyuu.uofaretracker.ui.theme.UoAlertOrange
 import com.kelvinyuu.uofaretracker.ui.theme.UoDealTeal
 import com.kelvinyuu.uofaretracker.ui.theme.UoPurple
@@ -177,13 +184,13 @@ private fun TrackerScreen(
                 title = {
                     Column {
                         Text(
-                            text = "航线追踪 · 真实总价计算",
+                            text = stringResource(R.string.tracker_title),
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "香港快运 (UO) 含税与行李四档横评",
+                            text = stringResource(R.string.tracker_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -281,7 +288,13 @@ private fun TrackerScreen(
     val activePicker = pickerTarget
     if (activePicker != null) {
         AirportPickerBottomSheet(
-            title = if (activePicker == AirportPickerTarget.ORIGIN) "选择出发机场" else "选择目的地机场",
+            title = stringResource(
+                if (activePicker == AirportPickerTarget.ORIGIN) {
+                    R.string.tracker_pick_origin
+                } else {
+                    R.string.tracker_pick_dest
+                },
+            ),
             airports = uiState.airports,
             selectedIata = if (activePicker == AirportPickerTarget.ORIGIN) {
                 uiState.originIata
@@ -322,7 +335,7 @@ private fun PrimaryCurrencyQuickPill(
                 style = MaterialTheme.typography.labelLarge,
             )
             Text(
-                text = "切换",
+                text = stringResource(R.string.action_switch),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -339,9 +352,11 @@ private fun LiveResultHeroCard(
     val primary = uiState.primaryCurrency
     val secondaryCurrencies = CurrencyCode.entries.filter { it != primary }
     val routeArrow = if (uiState.isRoundTrip) "⇄" else "→"
-    val originLabel = uiState.originAirport?.nameZhHans ?: uiState.originIata
-    val destLabel = uiState.destinationAirport?.nameZhHans ?: uiState.destinationIata
-    val tripLabel = if (uiState.isRoundTrip) "往返 2 段" else "单程 1 段"
+    val originLabel = uiState.originAirport?.localizedName() ?: uiState.originIata
+    val destLabel = uiState.destinationAirport?.localizedName() ?: uiState.destinationIata
+    val tripLabel = stringResource(
+        if (uiState.isRoundTrip) R.string.tracker_trip_round else R.string.tracker_trip_oneway,
+    )
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -380,7 +395,7 @@ private fun LiveResultHeroCard(
                     color = UoDealTeal.copy(alpha = 0.25f),
                 ) {
                     Text(
-                        text = "${uiState.selectedTier.displayNameZh} ${uiState.selectedTier.displayNameEn}",
+                        text = uiState.selectedTier.localizedName(),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -391,7 +406,7 @@ private fun LiveResultHeroCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "$originLabel $routeArrow $destLabel · 预估含税总价",
+                text = stringResource(R.string.tracker_est_total_label, originLabel, routeArrow, destLabel),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.82f),
             )
@@ -409,7 +424,10 @@ private fun LiveResultHeroCard(
                     color = Color.White,
                 )
                 Text(
-                    text = "折合 ${breakdown.perSegmentAverage.format(primary, decimals = 0)} / 段",
+                    text = stringResource(
+                        R.string.tracker_per_segment,
+                        breakdown.perSegmentAverage.format(primary, decimals = 0),
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = 0.88f),
                     modifier = Modifier.padding(bottom = 4.dp),
@@ -433,7 +451,11 @@ private fun LiveResultHeroCard(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             Text(
-                                text = "折合 ${currency.displayNameZhHans} (${currency.name})",
+                                text = stringResource(
+                                    R.string.tracker_equivalent_to,
+                                    currency.localizedShortName(),
+                                    currency.name,
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.78f),
                             )
@@ -460,7 +482,7 @@ private fun LiveResultHeroCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "费用明细",
+                        text = stringResource(R.string.tracker_fee_breakdown),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.85f),
                     )
@@ -471,7 +493,7 @@ private fun LiveResultHeroCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = item.labelZh,
+                                text = item.localizedLabel(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.9f),
                                 modifier = Modifier.weight(1f),
@@ -501,7 +523,7 @@ private fun LiveResultHeroCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "税费小计",
+                            text = stringResource(R.string.tracker_taxes_subtotal),
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.88f),
                         )
@@ -520,15 +542,18 @@ private fun LiveResultHeroCard(
                 ?: ExchangeRateConverter.DEFAULT_CNY_PER_HKD
             val mopRate = uiState.ratesSnapshot.ratesPerHkd[CurrencyCode.MOP]
                 ?: ExchangeRateConverter.DEFAULT_MOP_PER_HKD
-            val rateMode = if (uiState.ratesSnapshot.isManualOverride) "手动汇率" else uiState.ratesSnapshot.sourceLabel
+            val rateMode = if (uiState.ratesSnapshot.isManualOverride) {
+                stringResource(R.string.tracker_manual_rate_label)
+            } else {
+                uiState.ratesSnapshot.sourceLabel
+            }
 
             Text(
-                text = String.format(
-                    Locale.US,
-                    "参考汇率 (%s)：1 HKD = %.4f CNY · %.4f MOP",
+                text = stringResource(
+                    R.string.tracker_fx_ref,
                     rateMode,
-                    cnyRate,
-                    mopRate,
+                    String.format(Locale.US, "%.4f", cnyRate),
+                    String.format(Locale.US, "%.4f", mopRate),
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.72f),
@@ -546,7 +571,7 @@ private fun LiveResultHeroCard(
                 ),
             ) {
                 Text(
-                    text = "去官网查实价",
+                    text = stringResource(R.string.tracker_check_official),
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -570,16 +595,11 @@ private fun RouteAndTripCard(
     onSelectQuickDestination: (String) -> Unit,
     onSetRoundTrip: (Boolean) -> Unit,
 ) {
-    val quickDestinations = remember {
-        listOf(
-            "NRT" to "东京成田",
-            "KIX" to "大阪关西",
-            "ICN" to "首尔仁川",
-            "TPE" to "台北桃园",
-            "BKK" to "曼谷",
-            "DAD" to "岘港",
-            "FUK" to "福冈",
-        )
+    val quickDestinationIatas = remember {
+        listOf("NRT", "KIX", "ICN", "TPE", "BKK", "DAD", "FUK")
+    }
+    val airportByIata = remember(uiState.airports) {
+        uiState.airports.associateBy { it.iata.uppercase(Locale.US) }
     }
 
     Card(
@@ -599,7 +619,7 @@ private fun RouteAndTripCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "航线与行程类型",
+                    text = stringResource(R.string.tracker_route_trip_type),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 SingleChoiceSegmentedButtonRow {
@@ -608,14 +628,14 @@ private fun RouteAndTripCard(
                         onClick = { onSetRoundTrip(true) },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     ) {
-                        Text("往返")
+                        Text(stringResource(R.string.tracker_round_trip))
                     }
                     SegmentedButton(
                         selected = !uiState.isRoundTrip,
                         onClick = { onSetRoundTrip(false) },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                     ) {
-                        Text("单程")
+                        Text(stringResource(R.string.tracker_one_way))
                     }
                 }
             }
@@ -626,9 +646,9 @@ private fun RouteAndTripCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AirportSlotBox(
-                    label = "出发地",
+                    label = stringResource(R.string.tracker_origin),
                     iata = uiState.originIata,
-                    cityName = uiState.originAirport?.nameZhHans ?: "香港",
+                    cityName = uiState.originAirport?.localizedName() ?: uiState.originIata,
                     icon = Icons.Filled.FlightTakeoff,
                     onClick = onPickOrigin,
                     modifier = Modifier.weight(1f),
@@ -642,7 +662,7 @@ private fun RouteAndTripCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SwapHoriz,
-                        contentDescription = "互换出发地与目的地",
+                        contentDescription = stringResource(R.string.tracker_swap_route_cd),
                         modifier = Modifier
                             .padding(8.dp)
                             .size(20.dp),
@@ -650,9 +670,10 @@ private fun RouteAndTripCard(
                 }
 
                 AirportSlotBox(
-                    label = "目的地",
+                    label = stringResource(R.string.tracker_destination),
                     iata = uiState.destinationIata,
-                    cityName = uiState.destinationAirport?.nameZhHans ?: "选择机场",
+                    cityName = uiState.destinationAirport?.localizedName()
+                        ?: stringResource(R.string.tracker_choose_airport),
                     icon = Icons.Filled.FlightLand,
                     onClick = onPickDestination,
                     modifier = Modifier.weight(1f),
@@ -662,12 +683,13 @@ private fun RouteAndTripCard(
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(quickDestinations, key = { it.first }) { (iata, name) ->
+                items(quickDestinationIatas, key = { it }) { iata ->
                     val selected = uiState.destinationIata.equals(iata, ignoreCase = true)
+                    val cityName = airportByIata[iata]?.localizedName() ?: iata
                     FilterChip(
                         selected = selected,
                         onClick = { onSelectQuickDestination(iata) },
-                        label = { Text("$iata $name", style = MaterialTheme.typography.labelMedium) },
+                        label = { Text("$iata $cityName", style = MaterialTheme.typography.labelMedium) },
                     )
                 }
             }
@@ -752,7 +774,7 @@ private fun FareAndTierCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "裸票价与档位配置",
+                text = stringResource(R.string.tracker_fare_tier_config),
                 style = MaterialTheme.typography.titleMedium,
             )
 
@@ -765,7 +787,7 @@ private fun FareAndTierCard(
                 OutlinedTextField(
                     value = uiState.baseFareInput,
                     onValueChange = onBaseFareChange,
-                    label = { Text("单程裸票价 (${uiState.inputCurrency.name})") },
+                    label = { Text(stringResource(R.string.tracker_base_fare_label, uiState.inputCurrency.name)) },
                     prefix = { Text(uiState.inputCurrency.symbol) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -774,7 +796,7 @@ private fun FareAndTierCard(
                             IconButton(onClick = { onBaseFareChange("") }) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
-                                    contentDescription = "清除票价",
+                                    contentDescription = stringResource(R.string.tracker_clear_fare_cd),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -810,7 +832,11 @@ private fun FareAndTierCard(
                         onClick = { onBaseFareChange(amount) },
                         label = {
                             Text(
-                                text = "${uiState.inputCurrency.symbol}$amount/段",
+                                text = stringResource(
+                                    R.string.tracker_per_leg_chip,
+                                    uiState.inputCurrency.symbol,
+                                    amount,
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         },
@@ -821,7 +847,7 @@ private fun FareAndTierCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Text(
-                text = "选择香港快运票价档位",
+                text = stringResource(R.string.tracker_select_tier),
                 style = MaterialTheme.typography.titleSmall,
             )
 
@@ -875,7 +901,7 @@ private fun FareAndTierCard(
                             .size(18.dp),
                     )
                     Text(
-                        text = uiState.selectedTier.baggageWarningZh,
+                        text = uiState.selectedTier.localizedBaggageWarning(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -892,11 +918,11 @@ private fun FareAndTierCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "额外加购托运行李（每段）",
+                        text = stringResource(R.string.tracker_extra_baggage),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        text = "合计托运 ${uiState.effectiveCheckedBagKg} kg",
+                        text = stringResource(R.string.tracker_total_checked_kg, uiState.effectiveCheckedBagKg),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -910,7 +936,7 @@ private fun FareAndTierCard(
                     bagOptions.forEach { kg ->
                         val selected = uiState.extraCheckedBagKg == kg
                         val label = when (kg) {
-                            0 -> "不加购 (0kg)"
+                            0 -> stringResource(R.string.tracker_bag_none)
                             20 -> "+20kg (HK\$${uiState.extraBag20KgInput.ifBlank { "0" }})"
                             else -> "+32kg (HK\$${uiState.extraBag32KgInput.ifBlank { "0" }})"
                         }
@@ -960,14 +986,17 @@ private fun FareAndTierCard(
                     )
                     Column {
                         Text(
-                            text = "附加标准选座",
+                            text = stringResource(R.string.tracker_seat_selection),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
                             text = if (uiState.selectedTier.includesStandardSeat) {
-                                "无忧飞 Max 已包含免费标准选座，不会重复计费"
+                                stringResource(R.string.tracker_seat_included)
                             } else {
-                                "按参考价 HK\$${uiState.seatFeeInput.ifBlank { "0" }}/段 计入总价"
+                                stringResource(
+                                    R.string.tracker_seat_fee_hint,
+                                    uiState.seatFeeInput.ifBlank { "0" },
+                                )
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1019,7 +1048,7 @@ private fun FareTierOptionCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = tier.displayNameZh,
+                    text = tier.localizedName(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (selected) {
@@ -1034,7 +1063,7 @@ private fun FareTierOptionCard(
                         color = UoDealTeal,
                     ) {
                         Text(
-                            text = "最省",
+                            text = stringResource(R.string.tracker_cheapest_badge),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1047,11 +1076,16 @@ private fun FareTierOptionCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val perksText = buildString {
-                append(if (tier.includesCabinBag) "含登机箱7kg" else "仅随身小包")
-                if (tier.checkedBagKg > 0) append(" · ${tier.checkedBagKg}kg托运")
-                if (tier.includesStandardSeat) append(" · 含选座")
-            }
+            val cabinPerk = stringResource(
+                if (tier.includesCabinBag) R.string.tracker_perks_cabin else R.string.tracker_perks_personal,
+            )
+            val checkedPerk = if (tier.checkedBagKg > 0) {
+                stringResource(R.string.tracker_perks_checked, tier.checkedBagKg)
+            } else ""
+            val seatPerk = if (tier.includesStandardSeat) {
+                stringResource(R.string.tracker_perks_seat)
+            } else ""
+            val perksText = "$cabinPerk$checkedPerk$seatPerk"
             Text(
                 text = perksText,
                 style = MaterialTheme.typography.labelSmall,
@@ -1103,11 +1137,14 @@ private fun ExpandableFeeTunerCard(
                     )
                     Column {
                         Text(
-                            text = "税费与加购参考价微调",
+                            text = stringResource(R.string.tracker_fee_tuner_title),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            text = "当前税费小计 ${uiState.breakdown.totalTaxesAndFees.format(CurrencyCode.HKD)}（可按实测航线自定义）",
+                            text = stringResource(
+                                R.string.tracker_fee_tuner_subtitle,
+                                uiState.breakdown.totalTaxesAndFees.format(CurrencyCode.HKD),
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1119,7 +1156,9 @@ private fun ExpandableFeeTunerCard(
                     } else {
                         Icons.Filled.ExpandMore
                     },
-                    contentDescription = if (uiState.isFeeEditorExpanded) "收起" else "展开",
+                    contentDescription = stringResource(
+                        if (uiState.isFeeEditorExpanded) R.string.tracker_collapse else R.string.tracker_expand,
+                    ),
                 )
             }
 
@@ -1133,7 +1172,7 @@ private fun ExpandableFeeTunerCard(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(
-                        text = "机场税费（全程合计，HKD）",
+                        text = stringResource(R.string.tracker_airport_taxes_header),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1143,19 +1182,19 @@ private fun ExpandableFeeTunerCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         CompactFeeField(
-                            label = "香港离境税",
+                            label = stringResource(R.string.tracker_hk_dep_tax),
                             value = uiState.hkDepartureTaxInput,
                             onValueChange = onHkDepTaxChange,
                             modifier = Modifier.weight(1f),
                         )
                         CompactFeeField(
-                            label = "保安及建设费",
+                            label = stringResource(R.string.tracker_hk_sec_fee),
                             value = uiState.hkSecurityAndConstructionFeeInput,
                             onValueChange = onHkSecFeeChange,
                             modifier = Modifier.weight(1f),
                         )
                         CompactFeeField(
-                            label = "目的地税费",
+                            label = stringResource(R.string.tracker_dest_tax),
                             value = uiState.destinationTaxInput,
                             onValueChange = onDestTaxChange,
                             modifier = Modifier.weight(1f),
@@ -1163,7 +1202,7 @@ private fun ExpandableFeeTunerCard(
                     }
 
                     Text(
-                        text = "加购附加费（每段，HKD）",
+                        text = stringResource(R.string.tracker_addon_fees_header),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1173,19 +1212,19 @@ private fun ExpandableFeeTunerCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         CompactFeeField(
-                            label = "托运20kg",
+                            label = stringResource(R.string.tracker_bag_20kg),
                             value = uiState.extraBag20KgInput,
                             onValueChange = onExtraBag20Change,
                             modifier = Modifier.weight(1f),
                         )
                         CompactFeeField(
-                            label = "托运32kg",
+                            label = stringResource(R.string.tracker_bag_32kg),
                             value = uiState.extraBag32KgInput,
                             onValueChange = onExtraBag32Change,
                             modifier = Modifier.weight(1f),
                         )
                         CompactFeeField(
-                            label = "标准选座",
+                            label = stringResource(R.string.tracker_std_seat),
                             value = uiState.seatFeeInput,
                             onValueChange = onSeatFeeChange,
                             modifier = Modifier.weight(1f),
@@ -1193,7 +1232,7 @@ private fun ExpandableFeeTunerCard(
                     }
 
                     Text(
-                        text = "票价档位升级差价（相对轻便飞每段，HKD）",
+                        text = stringResource(R.string.tracker_tier_upgrade_header),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1203,19 +1242,19 @@ private fun ExpandableFeeTunerCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         CompactFeeField(
-                            label = "经济飞",
+                            label = stringResource(R.string.tier_lite),
                             value = uiState.liteUpgradeInput,
                             onValueChange = onLiteUpgradeChange,
                             modifier = Modifier.weight(1f),
                         )
                         CompactFeeField(
-                            label = "随心飞",
+                            label = stringResource(R.string.tier_essential),
                             value = uiState.essentialUpgradeInput,
                             onValueChange = onEssentialUpgradeChange,
                             modifier = Modifier.weight(1f),
                         )
                         CompactFeeField(
-                            label = "无忧飞",
+                            label = stringResource(R.string.tier_max),
                             value = uiState.maxUpgradeInput,
                             onValueChange = onMaxUpgradeChange,
                             modifier = Modifier.weight(1f),
@@ -1233,7 +1272,7 @@ private fun ExpandableFeeTunerCard(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("恢复默认参考价")
+                            Text(stringResource(R.string.tracker_reset_defaults))
                         }
                     }
                 }
@@ -1290,15 +1329,19 @@ private fun FourTierComparisonCard(
         ) {
             Column {
                 Text(
-                    text = "4 档票价总价横向对比",
+                    text = stringResource(R.string.tracker_comparison_title),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                val requirementSummary = buildString {
-                    append("按同等需求自动比价：")
-                    append(if (effectiveCheckedBagKg > 0) "${effectiveCheckedBagKg}kg 托运" else "无托运")
-                    if (includeSeatSelection) append(" + 标准选座")
-                    append("（点击任意行快速切换）")
+                val bagReq = if (effectiveCheckedBagKg > 0) {
+                    stringResource(R.string.tracker_comparison_req_checked, effectiveCheckedBagKg)
+                } else {
+                    stringResource(R.string.tracker_comparison_req_no_checked)
                 }
+                val seatReq = if (includeSeatSelection) {
+                    stringResource(R.string.tracker_comparison_req_seat)
+                } else ""
+                val requirementSummary = stringResource(R.string.tracker_comparison_req_prefix) +
+                    bagReq + seatReq + stringResource(R.string.tracker_comparison_req_suffix)
                 Text(
                     text = requirementSummary,
                     style = MaterialTheme.typography.bodySmall,
@@ -1327,13 +1370,17 @@ private fun FourTierComparisonCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "改选「${cheapestRow.tier.displayNameZh}」比当前更省 ${primaryCurrency.format(savingsInPrimary)}",
+                            text = stringResource(
+                                R.string.tracker_savings_banner,
+                                cheapestRow.tier.localizedName(),
+                                primaryCurrency.format(savingsInPrimary),
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                             color = UoDealTeal,
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = { onApplyComparisonTier(cheapestRow) }) {
-                            Text("一键切换")
+                            Text(stringResource(R.string.tracker_switch_one_tap))
                         }
                     }
                 }
@@ -1347,12 +1394,12 @@ private fun FourTierComparisonCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "票价档位 / 含配额",
+                    text = stringResource(R.string.tracker_table_col_tier),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "含税总价 / 差价",
+                    text = stringResource(R.string.tracker_table_col_total),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1403,7 +1450,7 @@ private fun FourTierComparisonCard(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Text(
-                                        text = "${comparison.tier.displayNameZh} ${comparison.tier.displayNameEn}",
+                                        text = comparison.tier.localizedName(),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -1413,7 +1460,7 @@ private fun FourTierComparisonCard(
                                             color = UoDealTeal,
                                         ) {
                                             Text(
-                                                text = "最省推荐",
+                                                text = stringResource(R.string.tracker_best_value_badge),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color.White,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
@@ -1423,13 +1470,26 @@ private fun FourTierComparisonCard(
                                 }
 
                                 val details = buildString {
-                                    append(if (comparison.includesCabinBag) "含登机箱" else "仅随身包")
-                                    append(" · 含${comparison.checkedBagKg}kg托运")
+                                    append(
+                                        stringResource(
+                                            if (comparison.includesCabinBag) {
+                                                R.string.tracker_cmp_cabin
+                                            } else {
+                                                R.string.tracker_cmp_personal
+                                            },
+                                        ),
+                                    )
+                                    append(stringResource(R.string.tracker_cmp_checked, comparison.checkedBagKg))
                                     if (comparison.extraCheckedBagNeededKg > 0) {
-                                        append(" (+需购${comparison.extraCheckedBagNeededKg}kg)")
+                                        append(
+                                            stringResource(
+                                                R.string.tracker_cmp_extra_bag,
+                                                comparison.extraCheckedBagNeededKg,
+                                            ),
+                                        )
                                     }
                                     if (comparison.includesStandardSeat) {
-                                        append(" · 免费选座")
+                                        append(stringResource(R.string.tracker_cmp_free_seat))
                                     }
                                 }
                                 Text(
@@ -1448,10 +1508,13 @@ private fun FourTierComparisonCard(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 val deltaText = when {
-                                    isSelected -> "当前方案"
-                                    deltaPrimary < -0.5 -> "省 ${primaryCurrency.format(abs(deltaPrimary))}"
+                                    isSelected -> stringResource(R.string.tracker_cmp_current)
+                                    deltaPrimary < -0.5 -> stringResource(
+                                        R.string.tracker_cmp_save,
+                                        primaryCurrency.format(abs(deltaPrimary)),
+                                    )
                                     deltaPrimary > 0.5 -> "+${primaryCurrency.format(deltaPrimary)}"
-                                    else -> "同价"
+                                    else -> stringResource(R.string.tracker_cmp_same)
                                 }
                                 val deltaColor = when {
                                     isSelected -> MaterialTheme.colorScheme.primary
@@ -1475,15 +1538,13 @@ private fun FourTierComparisonCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Milestone2RoadmapCard() {
-    val upcomingSources = remember {
-        listOf(
-            "SerpApi Google Flights (250次/月免费)",
-            "SearchApi.io (100次/月 + 价格日历)",
-            "Travelpayouts (免费月历低价)",
-            "自定义 HTTP JSON 源",
-            "降价 ≥15% / 历史新低推送",
-        )
-    }
+    val upcomingSources = listOf(
+        stringResource(R.string.tracker_m2_chip_serp),
+        stringResource(R.string.tracker_m2_chip_search),
+        stringResource(R.string.tracker_m2_chip_tp),
+        stringResource(R.string.tracker_m2_chip_custom),
+        stringResource(R.string.tracker_m2_chip_alert),
+    )
 
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -1510,7 +1571,7 @@ private fun Milestone2RoadmapCard() {
                         tint = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        text = "多源航线价格自动追踪",
+                        text = stringResource(R.string.tracker_m2_title),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -1519,7 +1580,7 @@ private fun Milestone2RoadmapCard() {
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                 ) {
                     Text(
-                        text = "Milestone 2 即将上线",
+                        text = stringResource(R.string.tracker_m2_badge),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1528,7 +1589,7 @@ private fun Milestone2RoadmapCard() {
             }
 
             Text(
-                text = "即将支持为指定香港快运航线（固定日期或灵活出行窗口）定时拉取实价、绘制历史价格走势曲线，并在跌破目标价、低于均价 ≥15% 或创历史新低时第一时间高优推送。",
+                text = stringResource(R.string.tracker_m2_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1553,7 +1614,7 @@ private fun Milestone2RoadmapCard() {
             }
 
             Text(
-                text = "提示：你现在即可前往「采集与设置」提前使用本机 AES-GCM 加密保存各比价接口 API Key。",
+                text = stringResource(R.string.tracker_m2_tip),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -1576,13 +1637,13 @@ private fun AirportPickerBottomSheet(
 
     val regionLabels = remember {
         listOf(
-            "ALL" to "全部",
-            "HK" to "香港",
-            "JP" to "日本",
-            "KR" to "韩国",
-            "TW" to "台湾",
-            "SEA" to "东南亚",
-            "CN" to "内地",
+            "ALL" to R.string.tracker_region_all,
+            "HK" to R.string.tracker_region_hk,
+            "JP" to R.string.tracker_region_jp,
+            "KR" to R.string.tracker_region_kr,
+            "TW" to R.string.tracker_region_tw,
+            "SEA" to R.string.tracker_region_sea,
+            "CN" to R.string.tracker_region_cn,
         )
     }
 
@@ -1619,14 +1680,17 @@ private fun AirportPickerBottomSheet(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("搜索机场三字码或城市名（如 NRT / 东京）") },
+                placeholder = { Text(stringResource(R.string.tracker_airport_search_hint)) },
                 leadingIcon = {
                     Icon(imageVector = Icons.Filled.Search, contentDescription = null)
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(imageVector = Icons.Filled.Close, contentDescription = "清除搜索")
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.action_clear_search),
+                            )
                         }
                     }
                 },
@@ -1635,16 +1699,17 @@ private fun AirportPickerBottomSheet(
             )
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(regionLabels, key = { it.first }) { (code, label) ->
+                items(regionLabels, key = { it.first }) { (code, labelRes) ->
                     FilterChip(
                         selected = selectedRegion == code,
                         onClick = { selectedRegion = code },
-                        label = { Text(label) },
+                        label = { Text(stringResource(labelRes)) },
                         colors = FilterChipDefaults.filterChipColors(),
                     )
                 }
             }
 
+            val isEnglish = currentAppLocale().language.equals("en", ignoreCase = true)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1653,6 +1718,9 @@ private fun AirportPickerBottomSheet(
             ) {
                 items(filteredAirports, key = { it.iata }) { airport ->
                     val isSelected = airport.iata.equals(selectedIata, ignoreCase = true)
+                    val noCheckinSuffix = if (!airport.supportsOnlineCheckIn) {
+                        stringResource(R.string.tracker_no_online_checkin_suffix)
+                    } else ""
                     Surface(
                         onClick = { onSelect(airport.iata) },
                         modifier = Modifier.fillMaxWidth(),
@@ -1681,17 +1749,15 @@ private fun AirportPickerBottomSheet(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        text = airport.nameZhHans,
+                                        text = airport.localizedName(),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium,
                                     )
                                 }
                                 Text(
                                     text = buildString {
-                                        append(airport.nameEn)
-                                        if (!airport.supportsOnlineCheckIn) {
-                                            append(" · 不支持网上值机")
-                                        }
+                                        append(if (isEnglish) airport.region else airport.nameEn)
+                                        append(noCheckinSuffix)
                                         if (airport.departureTerminalHint.isNotBlank()) {
                                             append(" · ${airport.departureTerminalHint}")
                                         }
@@ -1703,7 +1769,7 @@ private fun AirportPickerBottomSheet(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Filled.Check,
-                                    contentDescription = "已选择",
+                                    contentDescription = stringResource(R.string.tracker_selected_cd),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }

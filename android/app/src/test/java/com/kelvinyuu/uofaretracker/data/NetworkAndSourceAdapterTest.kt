@@ -141,4 +141,44 @@ class NetworkAndSourceAdapterTest {
         assertTrue(updated.drafts.any { it.category == PromoCategory.TRAVEL_ALERT })
         assertTrue(updated.drafts.any { it.category == PromoCategory.PARTNER_OTHER })
     }
+
+    @Test
+    fun hkExpressOfficialSourceAdapter_fetchesAndParsesSitecoreOffersAndAlerts() = runTest {
+        val offersHtml = requireNotNull(
+            javaClass.classLoader?.getResourceAsStream("fixtures/hkexpress_sitecore_offers_sample.html"),
+        ).bufferedReader().use { it.readText() }
+        val alertsHtml = requireNotNull(
+            javaClass.classLoader?.getResourceAsStream("fixtures/hkexpress_sitecore_alerts_sample.html"),
+        ).bufferedReader().use { it.readText() }
+
+        server.enqueue(MockResponse().setResponseCode(200).setBody(offersHtml))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(alertsHtml))
+
+        val adapter = HkExpressOfficialSourceAdapter(
+            httpClient = ConditionalHttpClient(okHttpClient),
+            webParser = HkExpressWebParser(json),
+        )
+
+        val cnOffersSource = FeedSourceEntity(
+            id = 2L,
+            name = "HK Express 官网优惠（简体中文）",
+            type = FeedSourceType.OFFICIAL_OFFERS_CN,
+            platform = PromoPlatform.WEBSITE,
+            url = server.url("/zh-cn/offers").toString(),
+        )
+        val offersResult = adapter.fetch(cnOffersSource) as SourceFetchResult.Updated
+        assertEquals(4, offersResult.drafts.size)
+        assertTrue(offersResult.drafts.any { it.promoCode == "UOJP26" })
+
+        val alertsSource = FeedSourceEntity(
+            id = 3L,
+            name = "HK Express 重要出行通告",
+            type = FeedSourceType.OFFICIAL_ALERTS,
+            platform = PromoPlatform.WEBSITE,
+            url = server.url("/zh-cn/plan-your-trip/travel-alerts").toString(),
+        )
+        val alertsResult = adapter.fetch(alertsSource) as SourceFetchResult.Updated
+        assertEquals(2, alertsResult.drafts.size)
+        assertTrue(alertsResult.drafts.all { it.category == PromoCategory.TRAVEL_ALERT })
+    }
 }

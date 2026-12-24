@@ -79,6 +79,9 @@ interface FeedSourceDao {
         syncedAtEpochMs: Long,
     )
 
+    @Query("UPDATE feed_sources SET etag = NULL, lastModified = NULL")
+    suspend fun resetAllSyncCursors()
+
     @Query("DELETE FROM feed_sources WHERE id = :id")
     suspend fun deleteById(id: Long)
 

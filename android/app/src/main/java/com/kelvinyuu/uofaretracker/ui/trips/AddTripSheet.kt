@@ -68,12 +68,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.AirportEntity
 import com.kelvinyuu.uofaretracker.core.database.entity.BookingOrderEntity
 import com.kelvinyuu.uofaretracker.core.database.entity.BookingOrderWithDetails
@@ -83,6 +85,9 @@ import com.kelvinyuu.uofaretracker.core.domain.model.BookingChannel
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
 import com.kelvinyuu.uofaretracker.core.parser.ParsedBookingDraft
+import com.kelvinyuu.uofaretracker.ui.common.currentAppLocale
+import com.kelvinyuu.uofaretracker.ui.common.localizedBaggageWarning
+import com.kelvinyuu.uofaretracker.ui.common.localizedName
 import com.kelvinyuu.uofaretracker.ui.theme.UoDealTeal
 import com.kelvinyuu.uofaretracker.ui.theme.UoPurple
 import com.kelvinyuu.uofaretracker.ui.theme.UoWarningAmber
@@ -222,7 +227,7 @@ fun AddTripSheet(
         } ?: listOf(
             PassengerFormItem(
                 localKey = 1,
-                name = "乘机人 1",
+                name = context.getString(R.string.trips_sheet_pax_default, 1),
                 fareTier = UoFareTier.ULTRA_LITE,
                 hasCabinBag = UoFareTier.ULTRA_LITE.includesCabinBag,
                 checkedBagKg = UoFareTier.ULTRA_LITE.checkedBagKg,
@@ -289,7 +294,7 @@ fun AddTripSheet(
             passengerForms = listOf(
                 PassengerFormItem(
                     localKey = nextKey(),
-                    name = passengerForms.firstOrNull()?.name ?: "乘机人 1",
+                    name = passengerForms.firstOrNull()?.name ?: context.getString(R.string.trips_sheet_pax_default, 1),
                     fareTier = tier,
                     hasCabinBag = tier.includesCabinBag,
                     checkedBagKg = draft.checkedBagKg ?: tier.checkedBagKg,
@@ -300,18 +305,22 @@ fun AddTripSheet(
 
         val summaryParts = buildList {
             draft.pnr?.let { add("PNR $it") }
-            if (draft.segments.isNotEmpty()) add("${draft.segments.size} 段航班")
-            if (draft.passengers.isNotEmpty()) add("${draft.passengers.size} 位乘机人")
-            draft.detectedFareTier?.let { add(it.displayNameZh) }
+            if (draft.segments.isNotEmpty()) {
+                add(context.getString(R.string.trips_sheet_parse_segments, draft.segments.size))
+            }
+            if (draft.passengers.isNotEmpty()) {
+                add(context.getString(R.string.trips_sheet_parse_passengers, draft.passengers.size))
+            }
+            draft.detectedFareTier?.let { add(it.localizedName(context)) }
             if (draft.totalPaidAmount != null) {
                 val cur = draft.currency ?: currencyCode
                 add(cur.format(draft.totalPaidAmount))
             }
         }
         parseBannerText = if (summaryParts.isNotEmpty()) {
-            "智能识别成功：${summaryParts.joinToString(" · ")}，请核对下方信息后保存。"
+            context.getString(R.string.trips_sheet_parse_success, summaryParts.joinToString(" · "))
         } else {
-            "未能从文本中识别出标准航班字段，已切换至手动录入供你补充。"
+            context.getString(R.string.trips_sheet_parse_failed)
         }
         selectedTabIndex = 1
     }
@@ -319,25 +328,25 @@ fun AddTripSheet(
     fun validateAndSave() {
         val cleanPnr = pnr.trim().uppercase(Locale.US)
         if (cleanPnr.length < 4) {
-            validationError = "请填写 6 位预订参考号 (PNR)"
+            validationError = context.getString(R.string.trips_sheet_err_pnr)
             return
         }
         if (segmentForms.isEmpty()) {
-            validationError = "请至少添加一个航段"
+            validationError = context.getString(R.string.trips_sheet_err_no_seg)
             return
         }
         for ((idx, seg) in segmentForms.withIndex()) {
             if (seg.flightNumber.trim().length < 3) {
-                validationError = "第 ${idx + 1} 程航班号格式不完整（如 UO686）"
+                validationError = context.getString(R.string.trips_sheet_err_flight_no, idx + 1)
                 return
             }
             if (seg.originIata == seg.destinationIata) {
-                validationError = "第 ${idx + 1} 程出发地与目的地不能相同"
+                validationError = context.getString(R.string.trips_sheet_err_same_airport, idx + 1)
                 return
             }
         }
         if (passengerForms.isEmpty() || passengerForms.all { it.name.isBlank() }) {
-            validationError = "请至少填写一位乘机人"
+            validationError = context.getString(R.string.trips_sheet_err_no_pax)
             return
         }
 
@@ -385,7 +394,7 @@ fun AddTripSheet(
 
         val passengerEntities = passengerForms.mapIndexed { index, p ->
             PassengerAllowanceEntity(
-                passengerName = p.name.trim().ifBlank { "乘机人 ${index + 1}" },
+                passengerName = p.name.trim().ifBlank { context.getString(R.string.trips_sheet_pax_default, index + 1) },
                 fareTier = p.fareTier,
                 hasCabinBag = p.hasCabinBag,
                 checkedBagKg = p.checkedBagKg.coerceAtLeast(0),
@@ -415,13 +424,15 @@ fun AddTripSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (editingTrip != null) "编辑行程" else "添加 HK Express 行程",
+                    text = stringResource(
+                        if (editingTrip != null) R.string.trips_sheet_edit_title else R.string.trips_sheet_add_title,
+                    ),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
                 }
             }
 
@@ -429,12 +440,12 @@ fun AddTripSheet(
                 Tab(
                     selected = selectedTabIndex == 0,
                     onClick = { selectedTabIndex = 0 },
-                    text = { Text("智能粘贴解析") },
+                    text = { Text(stringResource(R.string.trips_sheet_tab_smart_paste)) },
                 )
                 Tab(
                     selected = selectedTabIndex == 1,
                     onClick = { selectedTabIndex = 1 },
-                    text = { Text("手动录入") },
+                    text = { Text(stringResource(R.string.trips_sheet_tab_manual)) },
                 )
             }
 
@@ -457,13 +468,13 @@ fun AddTripSheet(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = "离线本地解析 · 零隐私上传",
+                                text = stringResource(R.string.trips_sheet_offline_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = UoPurple,
                             )
                             Text(
-                                text = "直接复制香港快运确认邮件、短信或微信小程序行程卡片全文粘贴到下方，自动提取 PNR、多段航班、时间、乘机人、票价档位与实付金额。",
+                                text = stringResource(R.string.trips_sheet_offline_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -473,10 +484,10 @@ fun AddTripSheet(
                     OutlinedTextField(
                         value = rawConfirmationText,
                         onValueChange = { rawConfirmationText = it },
-                        label = { Text("粘贴行程确认文本") },
+                        label = { Text(stringResource(R.string.trips_sheet_paste_label)) },
                         placeholder = {
                             Text(
-                                "例如：\n预订参考号: AB12CD\n去程: UO686 HKG -> KIX 2026-07-15 09:20 - 2026-07-15 14:15\n回程: UO687 KIX -> HKG 2026-07-20 15:25 - 2026-07-20 18:35\n乘机人: CHAN TAI MAN (随心飞 20kg)\n实付总金额: HK\$1,850",
+                                text = stringResource(R.string.trips_sheet_paste_placeholder),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         },
@@ -500,7 +511,7 @@ fun AddTripSheet(
                         ) {
                             Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("粘贴剪贴板")
+                            Text(stringResource(R.string.trips_sheet_paste_clipboard))
                         }
 
                         Button(
@@ -514,7 +525,7 @@ fun AddTripSheet(
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("一键智能解析")
+                            Text(stringResource(R.string.trips_sheet_parse_now))
                         }
                     }
 
@@ -522,7 +533,7 @@ fun AddTripSheet(
                         onClick = { selectedTabIndex = 1 },
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     ) {
-                        Text("跳过解析，直接手动录入 →")
+                        Text(stringResource(R.string.trips_sheet_skip_to_manual))
                     }
                 }
             } else {
@@ -553,7 +564,7 @@ fun AddTripSheet(
 
                     // 1. Order basics
                     Text(
-                        text = "一、订单基本信息",
+                        text = stringResource(R.string.trips_sheet_sec_order),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = UoPurple,
@@ -570,8 +581,8 @@ fun AddTripSheet(
                                     .filter { it in 'A'..'Z' || it in '0'..'9' }
                                     .take(6)
                             },
-                            label = { Text("PNR 参考号 *") },
-                            placeholder = { Text("如 AB12CD") },
+                            label = { Text(stringResource(R.string.trips_sheet_pnr_label)) },
+                            placeholder = { Text(stringResource(R.string.trips_sheet_pnr_placeholder)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.Characters,
@@ -584,8 +595,8 @@ fun AddTripSheet(
                             onValueChange = { input ->
                                 totalPaidText = input.filter { it.isDigit() || it == '.' }
                             },
-                            label = { Text("实付总价 (${currencyCode.symbol})") },
-                            placeholder = { Text("如 1580") },
+                            label = { Text(stringResource(R.string.trips_sheet_paid_label, currencyCode.symbol)) },
+                            placeholder = { Text(stringResource(R.string.trips_sheet_paid_placeholder)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
@@ -597,7 +608,7 @@ fun AddTripSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("支付币种：", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.trips_sheet_currency_label), style = MaterialTheme.typography.labelMedium)
                         CurrencyCode.entries.forEach { cur ->
                             FilterChip(
                                 selected = currencyCode == cur,
@@ -608,7 +619,7 @@ fun AddTripSheet(
                     }
 
                     // Booking Channel chips
-                    Text("购票渠道", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.trips_sheet_channel_label), style = MaterialTheme.typography.labelMedium)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -617,7 +628,7 @@ fun AddTripSheet(
                             FilterChip(
                                 selected = bookingChannel == channel,
                                 onClick = { bookingChannel = channel },
-                                label = { Text(channel.displayNameZhHans) },
+                                label = { Text(channel.localizedName()) },
                             )
                         }
                     }
@@ -631,7 +642,7 @@ fun AddTripSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "二、航段信息（${segmentForms.size} 段）",
+                            text = stringResource(R.string.trips_sheet_sec_segments, segmentForms.size),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = UoPurple,
@@ -656,7 +667,7 @@ fun AddTripSheet(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("添加回程/航段")
+                            Text(stringResource(R.string.trips_sheet_add_segment))
                         }
                     }
 
@@ -689,7 +700,7 @@ fun AddTripSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "三、乘机人与票价档位（${passengerForms.size} 人）",
+                            text = stringResource(R.string.trips_sheet_sec_passengers, passengerForms.size),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = UoPurple,
@@ -699,7 +710,7 @@ fun AddTripSheet(
                                 val lastTier = passengerForms.lastOrNull()?.fareTier ?: UoFareTier.ULTRA_LITE
                                 passengerForms = passengerForms + PassengerFormItem(
                                     localKey = nextKey(),
-                                    name = "乘机人 ${passengerForms.size + 1}",
+                                    name = context.getString(R.string.trips_sheet_pax_default, passengerForms.size + 1),
                                     fareTier = lastTier,
                                     hasCabinBag = lastTier.includesCabinBag,
                                     checkedBagKg = lastTier.checkedBagKg,
@@ -709,7 +720,7 @@ fun AddTripSheet(
                         ) {
                             Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("添加乘机人")
+                            Text(stringResource(R.string.trips_sheet_add_passenger))
                         }
                     }
 
@@ -730,8 +741,8 @@ fun AddTripSheet(
                     OutlinedTextField(
                         value = notes,
                         onValueChange = { notes = it },
-                        label = { Text("行程备注（可选）") },
-                        placeholder = { Text("例如：已购跨境船票 / 酒店接送备注") },
+                        label = { Text(stringResource(R.string.trips_sheet_notes_label)) },
+                        placeholder = { Text(stringResource(R.string.trips_sheet_notes_placeholder)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -753,7 +764,9 @@ fun AddTripSheet(
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         Text(
-                            text = if (editingTrip != null) "保存修改" else "保存行程并开启值机提醒",
+                            text = stringResource(
+                                if (editingTrip != null) R.string.trips_sheet_save_edit else R.string.trips_sheet_save_new,
+                            ),
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -767,7 +780,9 @@ fun AddTripSheet(
     // Airport picker dialog
     activeAirportPicker?.let { picker ->
         AirportPickerDialog(
-            title = if (picker.isOrigin) "选择出发机场" else "选择目的地机场",
+            title = stringResource(
+                if (picker.isOrigin) R.string.tracker_pick_origin else R.string.tracker_pick_dest,
+            ),
             airports = airports,
             onDismiss = { activeAirportPicker = null },
             onSelect = { airport ->
@@ -816,10 +831,12 @@ fun AddTripSheet(
                                     }
                                     activeDateTimePicker = null
                                 },
-                            ) { Text("确定") }
+                            ) { Text(stringResource(R.string.action_confirm)) }
                         },
                         dismissButton = {
-                            TextButton(onClick = { activeDateTimePicker = null }) { Text("取消") }
+                            TextButton(onClick = { activeDateTimePicker = null }) {
+                                Text(stringResource(R.string.action_cancel))
+                            }
                         },
                     ) {
                         DatePicker(state = dateState)
@@ -836,7 +853,15 @@ fun AddTripSheet(
                     AlertDialog(
                         onDismissRequest = { activeDateTimePicker = null },
                         title = {
-                            Text(if (picker.target == DateTimePickTarget.DEP_TIME) "选择起飞时间" else "选择到达时间")
+                            Text(
+                                stringResource(
+                                    if (picker.target == DateTimePickTarget.DEP_TIME) {
+                                        R.string.trips_sheet_pick_dep_time
+                                    } else {
+                                        R.string.trips_sheet_pick_arr_time
+                                    },
+                                ),
+                            )
                         },
                         text = {
                             Box(
@@ -860,10 +885,12 @@ fun AddTripSheet(
                                     }
                                     activeDateTimePicker = null
                                 },
-                            ) { Text("确定") }
+                            ) { Text(stringResource(R.string.action_confirm)) }
                         },
                         dismissButton = {
-                            TextButton(onClick = { activeDateTimePicker = null }) { Text("取消") }
+                            TextButton(onClick = { activeDateTimePicker = null }) {
+                                Text(stringResource(R.string.action_cancel))
+                            }
                         },
                     )
                 }
@@ -884,8 +911,8 @@ private fun SegmentEditorCard(
     onPickDestination: () -> Unit,
     onPickDateTime: (DateTimePickTarget) -> Unit,
 ) {
-    val originName = airportMap[segment.originIata]?.nameZhHans ?: segment.originIata
-    val destName = airportMap[segment.destinationIata]?.nameZhHans ?: segment.destinationIata
+    val originName = airportMap[segment.originIata]?.localizedName() ?: segment.originIata
+    val destName = airportMap[segment.destinationIata]?.localizedName() ?: segment.destinationIata
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -909,7 +936,7 @@ private fun SegmentEditorCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "航段 ${index + 1}",
+                    text = stringResource(R.string.trips_sheet_seg_title, index + 1),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
@@ -921,7 +948,7 @@ private fun SegmentEditorCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "删除航段",
+                            contentDescription = stringResource(R.string.trips_sheet_delete_seg_cd),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp),
                         )
@@ -934,8 +961,8 @@ private fun SegmentEditorCard(
                 onValueChange = { input ->
                     onUpdate(segment.copy(flightNumber = input.uppercase(Locale.US).filter { it.isLetterOrDigit() }.take(8)))
                 },
-                label = { Text("航班号 *") },
-                placeholder = { Text("如 UO686") },
+                label = { Text(stringResource(R.string.trips_sheet_flight_no_label)) },
+                placeholder = { Text(stringResource(R.string.trips_sheet_flight_no_placeholder)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -980,7 +1007,7 @@ private fun SegmentEditorCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SwapHoriz,
-                        contentDescription = "互换出发地和目的地",
+                        contentDescription = stringResource(R.string.trips_sheet_swap_cd),
                         tint = UoPurple,
                     )
                 }
@@ -1008,7 +1035,7 @@ private fun SegmentEditorCard(
             }
 
             // Departure date/time
-            Text("起飞时间（出发地时间）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.trips_sheet_dep_time_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1036,7 +1063,7 @@ private fun SegmentEditorCard(
             }
 
             // Arrival date/time
-            Text("到达时间（目的地时间）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.trips_sheet_arr_time_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1090,7 +1117,7 @@ private fun PassengerEditorCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "乘机人 ${index + 1}",
+                    text = stringResource(R.string.trips_sheet_pax_title, index + 1),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
@@ -1102,7 +1129,7 @@ private fun PassengerEditorCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "删除乘机人",
+                            contentDescription = stringResource(R.string.trips_sheet_delete_pax_cd),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1117,7 +1144,7 @@ private fun PassengerEditorCard(
                 OutlinedTextField(
                     value = passenger.name,
                     onValueChange = { onUpdate(passenger.copy(name = it)) },
-                    label = { Text("姓名 / 拼音 *") },
+                    label = { Text(stringResource(R.string.trips_sheet_pax_name_label)) },
                     placeholder = { Text("CHAN TAI MAN") },
                     singleLine = true,
                     modifier = Modifier.weight(1.4f),
@@ -1125,14 +1152,14 @@ private fun PassengerEditorCard(
                 OutlinedTextField(
                     value = passenger.seatNumber,
                     onValueChange = { onUpdate(passenger.copy(seatNumber = it.uppercase(Locale.US).take(5))) },
-                    label = { Text("座位号") },
+                    label = { Text(stringResource(R.string.trips_sheet_pax_seat_label)) },
                     placeholder = { Text("12A") },
                     singleLine = true,
                     modifier = Modifier.weight(0.75f),
                 )
             }
 
-            Text("HK Express 票价档位", style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(R.string.trips_sheet_pax_tier_label), style = MaterialTheme.typography.labelSmall)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1149,12 +1176,12 @@ private fun PassengerEditorCard(
                                 ),
                             )
                         },
-                        label = { Text(tier.displayNameZh) },
+                        label = { Text(tier.localizedName()) },
                     )
                 }
             }
 
-            Text("托运行李额（含额外加购）", style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(R.string.trips_sheet_pax_bag_label), style = MaterialTheme.typography.labelSmall)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1163,7 +1190,9 @@ private fun PassengerEditorCard(
                     FilterChip(
                         selected = passenger.checkedBagKg == kg,
                         onClick = { onUpdate(passenger.copy(checkedBagKg = kg)) },
-                        label = { Text(if (kg == 0) "无托运" else "${kg}kg") },
+                        label = {
+                            Text(if (kg == 0) stringResource(R.string.trips_sheet_pax_bag_none) else "${kg}kg")
+                        },
                     )
                 }
             }
@@ -1179,7 +1208,7 @@ private fun PassengerEditorCard(
                     onCheckedChange = { onUpdate(passenger.copy(hasCabinBag = it)) },
                 )
                 Text(
-                    text = "含 7kg 登机箱 (56×36×23 cm)",
+                    text = stringResource(R.string.trips_sheet_pax_cabin_cb),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -1190,7 +1219,7 @@ private fun PassengerEditorCard(
                     color = UoWarningAmber.copy(alpha = 0.16f),
                 ) {
                     Text(
-                        text = passenger.fareTier.baggageWarningZh,
+                        text = passenger.fareTier.localizedBaggageWarning(),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(8.dp),
@@ -1216,10 +1245,11 @@ private fun AirportPickerDialog(
             airport.iata.lowercase(Locale.US).contains(q) ||
                 airport.nameZhHans.lowercase(Locale.ROOT).contains(q) ||
                 airport.nameZhHant.lowercase(Locale.ROOT).contains(q) ||
-                airport.nameEn.lowercase(Locale.US).contains(q) ||
+                airport.nameEn.lowercase(Locale.ROOT).contains(q) ||
                 airport.region.lowercase(Locale.US).contains(q)
         }
     }
+    val isEnglish = currentAppLocale().language.equals("en", ignoreCase = true)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1229,7 +1259,7 @@ private fun AirportPickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("搜索 IATA / 城市名（如 KIX / 大阪）") },
+                    placeholder = { Text(stringResource(R.string.trips_sheet_airport_search_hint)) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -1240,6 +1270,9 @@ private fun AirportPickerDialog(
                         .heightIn(max = 340.dp),
                 ) {
                     items(filtered, key = { it.iata }) { airport ->
+                        val counterOnlySuffix = if (!airport.supportsOnlineCheckIn) {
+                            stringResource(R.string.trips_sheet_counter_only)
+                        } else ""
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1263,12 +1296,12 @@ private fun AirportPickerDialog(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = airport.nameZhHans,
+                                    text = airport.localizedName(),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = airport.nameEn + if (!airport.supportsOnlineCheckIn) " · 仅柜台值机" else "",
+                                    text = (if (isEnglish) airport.region else airport.nameEn) + counterOnlySuffix,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1286,7 +1319,7 @@ private fun AirportPickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }

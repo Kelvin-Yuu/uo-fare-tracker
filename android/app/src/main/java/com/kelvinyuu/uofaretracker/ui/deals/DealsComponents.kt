@@ -84,11 +84,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.PromoDealEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
@@ -96,6 +98,9 @@ import com.kelvinyuu.uofaretracker.core.domain.model.PromoCategory
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoPlatform
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
 import com.kelvinyuu.uofaretracker.core.parser.HkExpressWebParser
+import com.kelvinyuu.uofaretracker.ui.common.localizedLabel
+import com.kelvinyuu.uofaretracker.ui.common.localizedName
+import com.kelvinyuu.uofaretracker.ui.common.shortLabel
 import com.kelvinyuu.uofaretracker.ui.theme.UoAlertOrange
 import com.kelvinyuu.uofaretracker.ui.theme.UoDealTeal
 import com.kelvinyuu.uofaretracker.ui.theme.UoInfoBlue
@@ -213,13 +218,13 @@ fun PromoDealCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DealBadgePill(
-                    text = deal.platform.shortLabelZh(),
+                    text = deal.platform.shortLabel(),
                     containerColor = platformStyle.container,
                     contentColor = platformStyle.content,
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 DealBadgePill(
-                    text = deal.category.displayNameZhHans,
+                    text = deal.category.localizedLabel(),
                     containerColor = categoryStyle.container,
                     contentColor = categoryStyle.content,
                     leadingIcon = if (deal.category == PromoCategory.TRAVEL_ALERT) {
@@ -246,7 +251,9 @@ fun PromoDealCard(
                         } else {
                             Icons.Rounded.FavoriteBorder
                         },
-                        contentDescription = if (deal.isBookmarked) "取消收藏" else "收藏",
+                        contentDescription = stringResource(
+                            if (deal.isBookmarked) R.string.action_unbookmark else R.string.action_bookmark,
+                        ),
                         tint = if (deal.isBookmarked) {
                             UoAlertOrange
                         } else {
@@ -262,7 +269,7 @@ fun PromoDealCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "更多操作",
+                            contentDescription = stringResource(R.string.action_more_actions),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
@@ -272,7 +279,7 @@ fun PromoDealCard(
                         onDismissRequest = { showMenu = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("删除此条优惠") },
+                            text = { Text(stringResource(R.string.deals_delete_this)) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
@@ -346,9 +353,14 @@ fun PromoDealCard(
                                 UoWarningAmber.copy(alpha = 0.16f)
                             },
                         ) {
+                            val tierLabel = tier.localizedName()
+                            val tierText = if (tier.includesCabinBag) {
+                                tierLabel
+                            } else {
+                                "$tierLabel · ${stringResource(R.string.deals_no_cabin_bag_tag)}"
+                            }
                             Text(
-                                text = "${tier.displayNameZh} (${tier.displayNameEn})" +
-                                    if (!tier.includesCabinBag) " · 不含登机箱" else "",
+                                text = tierText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (tier.includesCabinBag) {
@@ -382,7 +394,7 @@ fun PromoDealCard(
                                     modifier = Modifier.size(13.dp),
                                 )
                                 Text(
-                                    text = "优惠码 $code",
+                                    text = stringResource(R.string.deals_promo_code_chip, code),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
@@ -390,7 +402,7 @@ fun PromoDealCard(
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = "复制优惠码",
+                                    contentDescription = stringResource(R.string.deals_copy_promo_code_cd),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(13.dp),
                                 )
@@ -439,18 +451,18 @@ fun PromoDealCard(
                 if (!deal.travelWindowText.isNullOrBlank()) {
                     InfoMetaLine(
                         icon = Icons.Rounded.Flight,
-                        text = "适用旅游日期：${deal.travelWindowText}",
+                        text = stringResource(R.string.deals_travel_window, deal.travelWindowText),
                     )
                 }
                 if (saleWindowText != null) {
                     InfoMetaLine(
                         icon = Icons.Rounded.Schedule,
-                        text = "抢购时间：$saleWindowText (HKT)",
+                        text = stringResource(R.string.deals_sale_window, saleWindowText),
                     )
                 }
                 InfoMetaLine(
                     icon = Icons.Rounded.AccessTime,
-                    text = "收录/发布：$publishTimeText",
+                    text = stringResource(R.string.deals_publish_time, publishTimeText),
                 )
             }
 
@@ -478,7 +490,7 @@ fun PromoDealCard(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "已设抢票闹钟 · 开售 $alarmTimeText HKT（点击修改或取消）",
+                            text = stringResource(R.string.deals_alarm_banner, alarmTimeText),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -522,7 +534,9 @@ fun PromoDealCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (deal.isAlarmScheduled) "管理闹钟" else "设抢票闹钟",
+                        text = stringResource(
+                            if (deal.isAlarmScheduled) R.string.deals_manage_alarm else R.string.deals_set_alarm,
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -537,7 +551,9 @@ fun PromoDealCard(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) {
                     Text(
-                        text = if (deal.url.isNotBlank()) "查看详情" else "去官网",
+                        text = stringResource(
+                            if (deal.url.isNotBlank()) R.string.deals_view_details else R.string.deals_go_official,
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                     )
@@ -577,7 +593,7 @@ private fun PriceHighlightPill(
                     rates = ratesPerHkd,
                 )
                 Text(
-                    text = "${primaryCurrency.symbol}${converted}起",
+                    text = stringResource(R.string.deals_price_from, primaryCurrency.symbol, converted),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = UoDealTeal,
@@ -703,7 +719,7 @@ fun FlashSaleAlarmDialog(
         },
         title = {
             Text(
-                text = "设置抢票倒计时闹钟",
+                text = stringResource(R.string.deals_alarm_dialog_title),
                 style = MaterialTheme.typography.titleLarge,
             )
         },
@@ -719,13 +735,13 @@ fun FlashSaleAlarmDialog(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "系统将在开售前 $leadFirstMin 分钟与 $leadSecondMin 分钟发送高优先级抢票提醒（按香港时间 HKT）。",
+                    text = stringResource(R.string.deals_alarm_dialog_desc, leadFirstMin, leadSecondMin),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 Text(
-                    text = "快捷预设",
+                    text = stringResource(R.string.deals_alarm_quick_presets),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -742,7 +758,9 @@ fun FlashSaleAlarmDialog(
                                 selectedDate = dt.toLocalDate()
                                 selectedTime = dt.toLocalTime()
                             },
-                            label = { Text("活动开售 ${dt.format(HKT_DATE_TIME_FMT)}") },
+                            label = {
+                                Text(stringResource(R.string.deals_sale_from, dt.format(HKT_DATE_TIME_FMT)))
+                            },
                         )
                     }
                     AssistChip(
@@ -750,14 +768,14 @@ fun FlashSaleAlarmDialog(
                             selectedDate = nowHkt.toLocalDate().plusDays(1)
                             selectedTime = LocalTime.of(10, 0)
                         },
-                        label = { Text("明天 10:00 HKT") },
+                        label = { Text(stringResource(R.string.deals_alarm_preset_tomorrow_10)) },
                     )
                     AssistChip(
                         onClick = {
                             selectedDate = nowHkt.toLocalDate().plusDays(1)
                             selectedTime = LocalTime.of(12, 0)
                         },
-                        label = { Text("明天 12:00 HKT") },
+                        label = { Text(stringResource(R.string.deals_alarm_preset_tomorrow_12)) },
                     )
                     AssistChip(
                         onClick = {
@@ -765,12 +783,12 @@ fun FlashSaleAlarmDialog(
                             selectedDate = oneHourLater.toLocalDate()
                             selectedTime = oneHourLater.toLocalTime()
                         },
-                        label = { Text("1 小时后") },
+                        label = { Text(stringResource(R.string.deals_alarm_preset_1h)) },
                     )
                 }
 
                 Text(
-                    text = "自定义开售时间 (HKT)",
+                    text = stringResource(R.string.deals_alarm_custom_time),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -823,19 +841,19 @@ fun FlashSaleAlarmDialog(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("取消当前抢票闹钟")
+                        Text(stringResource(R.string.deals_alarm_cancel_current))
                     }
                 }
             }
         },
         confirmButton = {
             Button(onClick = { onConfirmSchedule(selectedEpochMs) }) {
-                Text("确认设置")
+                Text(stringResource(R.string.deals_alarm_confirm_set))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.action_cancel))
             }
         },
     )
@@ -854,12 +872,12 @@ fun FlashSaleAlarmDialog(
                         showDatePicker = false
                     },
                 ) {
-                    Text("确定")
+                    Text(stringResource(R.string.action_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         ) {
@@ -875,7 +893,7 @@ fun FlashSaleAlarmDialog(
         )
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
-            title = { Text("选择开售时间 (HKT)") },
+            title = { Text(stringResource(R.string.deals_alarm_pick_time)) },
             text = {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -891,12 +909,12 @@ fun FlashSaleAlarmDialog(
                         showTimePicker = false
                     },
                 ) {
-                    Text("确定")
+                    Text(stringResource(R.string.action_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showTimePicker = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -952,9 +970,17 @@ fun AddManualDealSheet(
         fareTierHint = prefill.fareTierHint
         travelWindowText = prefill.travelWindowText
         parseFeedback = buildString {
-            append("已自动识别：${prefill.platform.shortLabelZh()} · ${prefill.category.displayNameZhHans}")
+            append(
+                context.getString(
+                    R.string.deals_manual_parsed_prefix,
+                    prefill.platform.shortLabel(context),
+                    prefill.category.localizedLabel(context),
+                ),
+            )
             if (prefill.minPriceHkdText.isNotBlank()) append(" · HK\$${prefill.minPriceHkdText}")
-            if (prefill.promoCode.isNotBlank()) append(" · 优惠码 ${prefill.promoCode}")
+            if (prefill.promoCode.isNotBlank()) {
+                append(" · ${context.getString(R.string.deals_promo_code_chip, prefill.promoCode)}")
+            }
         }
     }
 
@@ -984,13 +1010,13 @@ fun AddManualDealSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "手动录入 / 分享导入优惠",
+                    text = stringResource(R.string.deals_manual_sheet_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
                 }
             }
 
@@ -1005,14 +1031,14 @@ fun AddManualDealSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "粘贴小红书 / 微信 / 官网优惠文案，一键提取关键信息",
+                        text = stringResource(R.string.deals_manual_paste_hint),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     OutlinedTextField(
                         value = rawPasteText,
                         onValueChange = { rawPasteText = it },
-                        placeholder = { Text("例：HK Express 日本线闪促单程 HK\$138 起，优惠码 UOJP26，轻便飞...") },
+                        placeholder = { Text(stringResource(R.string.deals_manual_paste_placeholder)) },
                         minLines = 3,
                         maxLines = 5,
                         modifier = Modifier.fillMaxWidth(),
@@ -1032,7 +1058,7 @@ fun AddManualDealSheet(
                         ) {
                             Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("粘贴并识别")
+                            Text(stringResource(R.string.deals_manual_paste_parse))
                         }
                         FilledTonalButton(
                             onClick = { applyParsedText(rawPasteText) },
@@ -1041,7 +1067,7 @@ fun AddManualDealSheet(
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("智能解析")
+                            Text(stringResource(R.string.deals_manual_smart_parse))
                         }
                     }
                     if (!parseFeedback.isNullOrBlank()) {
@@ -1058,7 +1084,7 @@ fun AddManualDealSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("优惠标题 *") },
+                label = { Text(stringResource(R.string.deals_manual_title_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1066,14 +1092,14 @@ fun AddManualDealSheet(
             OutlinedTextField(
                 value = summary,
                 onValueChange = { summary = it },
-                label = { Text("详情摘要 / 抢票要点") },
+                label = { Text(stringResource(R.string.deals_manual_summary_label)) },
                 minLines = 2,
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth(),
             )
 
             // Platform selector
-            Text("来源平台", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.deals_manual_platform_label), style = MaterialTheme.typography.labelMedium)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1089,13 +1115,13 @@ fun AddManualDealSheet(
                     FilterChip(
                         selected = platform == p,
                         onClick = { platform = p },
-                        label = { Text(p.shortLabelZh()) },
+                        label = { Text(p.shortLabel()) },
                     )
                 }
             }
 
             // Category selector
-            Text("活动分类", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.deals_manual_category_label), style = MaterialTheme.typography.labelMedium)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1104,7 +1130,7 @@ fun AddManualDealSheet(
                     FilterChip(
                         selected = category == cat,
                         onClick = { category = cat },
-                        label = { Text(cat.displayNameZhHans) },
+                        label = { Text(cat.localizedLabel()) },
                     )
                 }
             }
@@ -1116,8 +1142,8 @@ fun AddManualDealSheet(
                 OutlinedTextField(
                     value = minPriceHkdText,
                     onValueChange = { input -> minPriceHkdText = input.filter { it.isDigit() } },
-                    label = { Text("最低价 (HKD)") },
-                    placeholder = { Text("如 138") },
+                    label = { Text(stringResource(R.string.deals_manual_price_label)) },
+                    placeholder = { Text(stringResource(R.string.deals_manual_price_placeholder)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.weight(1f),
@@ -1125,14 +1151,14 @@ fun AddManualDealSheet(
                 OutlinedTextField(
                     value = promoCode,
                     onValueChange = { promoCode = it.uppercase() },
-                    label = { Text("优惠码（可选）") },
-                    placeholder = { Text("如 UO2026") },
+                    label = { Text(stringResource(R.string.deals_manual_code_label)) },
+                    placeholder = { Text(stringResource(R.string.deals_manual_code_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
             }
 
-            Text("适用票价档位（可选）", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.deals_manual_tier_label), style = MaterialTheme.typography.labelMedium)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1140,13 +1166,13 @@ fun AddManualDealSheet(
                 FilterChip(
                     selected = fareTierHint == null,
                     onClick = { fareTierHint = null },
-                    label = { Text("不限") },
+                    label = { Text(stringResource(R.string.deals_manual_tier_any)) },
                 )
                 UoFareTier.entries.forEach { tier ->
                     FilterChip(
                         selected = fareTierHint == tier,
                         onClick = { fareTierHint = tier },
-                        label = { Text(tier.displayNameZh) },
+                        label = { Text(tier.localizedName()) },
                     )
                 }
             }
@@ -1154,8 +1180,8 @@ fun AddManualDealSheet(
             OutlinedTextField(
                 value = travelWindowText,
                 onValueChange = { travelWindowText = it },
-                label = { Text("适用旅游日期（可选）") },
-                placeholder = { Text("如 2026年5月-7月") },
+                label = { Text(stringResource(R.string.deals_manual_travel_label)) },
+                placeholder = { Text(stringResource(R.string.deals_manual_travel_placeholder)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1163,7 +1189,7 @@ fun AddManualDealSheet(
             OutlinedTextField(
                 value = url,
                 onValueChange = { url = it },
-                label = { Text("活动链接 URL（可选）") },
+                label = { Text(stringResource(R.string.deals_manual_url_label)) },
                 placeholder = { Text("https://www.hkexpress.com/...") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -1192,7 +1218,7 @@ fun AddManualDealSheet(
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp),
             ) {
-                Text("保存到优惠雷达", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.deals_manual_save), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1245,27 +1271,18 @@ private fun PromoPlatform.badgeStyle(): BadgeColorPair = when (this) {
     )
 }
 
-private fun PromoPlatform.shortLabelZh(): String = when (this) {
-    PromoPlatform.WEBSITE -> "官网"
-    PromoPlatform.MEDIA_CENTRE -> "媒体中心"
-    PromoPlatform.WECHAT_SERVICE -> "微信"
-    PromoPlatform.WECHAT_MINI -> "小程序"
-    PromoPlatform.XIAOHONGSHU -> "小红书"
-    PromoPlatform.EMAIL_NEWSLETTER -> "邮件"
-    PromoPlatform.COMMUNITY_RSS -> "社区"
-}
-
 private fun formatEpochHkt(epochMs: Long): String {
     return Instant.ofEpochMilli(epochMs)
         .atZone(DealsViewModel.HKT_ZONE)
         .format(HKT_DATE_TIME_FMT)
 }
 
+@Composable
 private fun formatSaleWindow(startMs: Long?, endMs: Long?): String? {
     return when {
         startMs != null && endMs != null -> "${formatEpochHkt(startMs)} – ${formatEpochHkt(endMs)}"
-        startMs != null -> "${formatEpochHkt(startMs)} 起"
-        endMs != null -> "截至 ${formatEpochHkt(endMs)}"
+        startMs != null -> stringResource(R.string.deals_sale_start_only, formatEpochHkt(startMs))
+        endMs != null -> stringResource(R.string.deals_sale_end_only, formatEpochHkt(endMs))
         else -> null
     }
 }

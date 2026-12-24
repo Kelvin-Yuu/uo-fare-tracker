@@ -5,7 +5,9 @@ import com.kelvinyuu.uofaretracker.core.domain.model.PromoPlatform
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -136,5 +138,76 @@ class HkExpressWebParserTest {
         assertTrue(alerts.isNotEmpty())
         assertTrue(alerts.all { it.category == PromoCategory.TRAVEL_ALERT })
         assertTrue(alerts.any { it.summary.contains("T2") || it.title.contains("T2") })
+    }
+
+    @Test
+    fun parseOffersHtml_extractsSitecoreJssComponentsAndFiltersNoiseAndSentinelDates() {
+        val html = readFixture("hkexpress_sitecore_offers_sample.html")
+        val deals = parser.parseOffersHtml(html, HkExpressWebParser.OFFICIAL_OFFERS_CN_URL, sourceId = 10L)
+
+        assertEquals(4, deals.size)
+        assertFalse(deals.any { HkExpressWebParser.isBlockedSocialOrChromeDraft(it.title, it.url) })
+
+        val jpFlash = deals.first { it.title.contains("日本航线限时闪促") }
+        assertEquals(PromoCategory.FLASH_SALE, jpFlash.category)
+        assertEquals(68, jpFlash.minPriceHkd)
+        assertEquals("UOJP26", jpFlash.promoCode)
+        assertEquals(UoFareTier.ULTRA_LITE, jpFlash.fareTierHint)
+        assertEquals("单程 HKD 68 起，Code UOJP26，轻便飞适用。", jpFlash.summary)
+        assertNull(jpFlash.publishedAtEpochMs)
+        assertEquals("https://www.hkexpress.com/-/media/japan.jpg", jpFlash.imageUrl)
+
+        val axa = deals.first { it.title.contains("AXA") }
+        assertEquals(PromoCategory.PARTNER_OTHER, axa.category)
+
+        val sendai = deals.first { it.title.contains("仙台") }
+        assertEquals(PromoCategory.NEW_ROUTE, sendai.category)
+        assertEquals(188, sendai.minPriceHkd)
+        assertTrue(sendai.destinationIatas.contains("SDJ"))
+
+        val merch = deals.first { it.title.contains("限定商品") }
+        assertEquals(PromoCategory.PARTNER_OTHER, merch.category)
+    }
+
+    @Test
+    fun parseTravelAlertsHtml_extractsMultipleFaqSectionAccordionAlertsOnSameListingUrl() {
+        val html = readFixture("hkexpress_sitecore_alerts_sample.html")
+        val alerts = parser.parseTravelAlertsHtml(html, HkExpressWebParser.OFFICIAL_ALERTS_CN_URL, sourceId = 11L)
+
+        assertEquals(2, alerts.size)
+        assertTrue(alerts.all { it.category == PromoCategory.TRAVEL_ALERT })
+        assertTrue(alerts.all { it.url == HkExpressWebParser.OFFICIAL_ALERTS_CN_URL })
+        assertNotNull(alerts[0].publishedAtEpochMs)
+        assertNull(alerts[1].publishedAtEpochMs)
+    }
+
+    @Test
+    fun parseOffersHtml_extractsHeroBannerCarouselAndSkipsBlankArchiveAndSocialBanners() {
+        val html = readFixture("hkexpress_sitecore_home_sample.html")
+        val deals = parser.parseOffersHtml(html, HkExpressWebParser.OFFICIAL_HOME_CN_URL, sourceId = 12L)
+
+        assertEquals(1, deals.size)
+        val seoul = deals.first()
+        assertEquals("首尔快闪机票 HKD 88 起", seoul.title)
+        assertEquals(PromoCategory.FLASH_SALE, seoul.category)
+        assertEquals(88, seoul.minPriceHkd)
+        assertTrue(seoul.destinationIatas.containsAll(listOf("ICN", "PUS")))
+        assertEquals("https://www.hkexpress.com/zh-cn/offers/seoul-flash-88", seoul.url)
+    }
+
+    @Test
+    fun extractPromoCode_supportsColonlessCodeAndRejectsStopwords() {
+        assertEquals("UOJP26", parser.extractPromoCode("Book now with Code UOJP26 for Japan"))
+        assertNull(parser.extractPromoCode("Promo Code ONLY for members"))
+        assertNull(parser.extractPromoCode("Code FROM Hong Kong"))
+    }
+
+    @Test
+    fun parseDates_rejectsSitecoreSentinelDates() {
+        assertNull(parser.parsePublishDateEpochMs("0001-01-01T00:00:00Z"))
+        assertNull(parser.parsePublishDateEpochMs("1970-01-01"))
+        val (start, end) = parser.parseBookingWindow("0001-01-01 to 0001-01-02")
+        assertNull(start)
+        assertNull(end)
     }
 }
