@@ -244,6 +244,12 @@ fun SettingsRoute(
         onSaveApiKey = viewModel::saveApiKey,
         onSaveAiParserConfig = viewModel::saveAiParserConfig,
         onClearApiKey = viewModel::clearApiKey,
+        onSaveCloudConfig = viewModel::saveCloudConfig,
+        onClearCloudConfig = viewModel::clearCloudConfig,
+        onTestCloudConnection = viewModel::testCloudConnection,
+        onTriggerCloudSync = viewModel::triggerCloudSync,
+        onToggleCloudSync = viewModel::setCloudSyncEnabled,
+        onToggleCloudFareProxy = viewModel::setCloudFareProxyEnabled,
         modifier = modifier,
     )
 }
@@ -279,10 +285,17 @@ private fun SettingsScreen(
     onSaveApiKey: (ApiKeySlot, String) -> Unit,
     onSaveAiParserConfig: (String, AiProviderProtocol, String, String) -> Unit,
     onClearApiKey: (ApiKeySlot) -> Unit,
+    onSaveCloudConfig: (String, String) -> Unit,
+    onClearCloudConfig: () -> Unit,
+    onTestCloudConnection: () -> Unit,
+    onTriggerCloudSync: () -> Unit,
+    onToggleCloudSync: (Boolean) -> Unit,
+    onToggleCloudFareProxy: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editingApiKeySlot by remember { mutableStateOf<ApiKeySlot?>(null) }
     var showAddCustomSourceDialog by remember { mutableStateOf(false) }
+    var showCloudConfigDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
@@ -323,6 +336,17 @@ private fun SettingsScreen(
                     onDeleteCustomSource = onDeleteCustomFeedSource,
                     onTestAllSources = onTestAllSources,
                     onToggleIncludePartner = onToggleIncludePartnerOffers,
+                )
+            }
+
+            item(key = "cloud_companion") {
+                CloudCompanionCard(
+                    state = uiState.cloudCompanion,
+                    onConfigure = { showCloudConfigDialog = true },
+                    onToggleCloudSync = onToggleCloudSync,
+                    onToggleCloudFareProxy = onToggleCloudFareProxy,
+                    onTestConnection = onTestCloudConnection,
+                    onTriggerCloudSync = onTriggerCloudSync,
                 )
             }
 
@@ -430,6 +454,23 @@ private fun SettingsScreen(
                 onAddCustomFeedSource(name, type, url)
                 showAddCustomSourceDialog = false
             },
+        )
+    }
+
+    if (showCloudConfigDialog) {
+        CloudCompanionConfigDialog(
+            currentBaseUrl = uiState.cloudCompanion.baseUrl,
+            isTokenConfigured = uiState.cloudCompanion.isTokenConfigured,
+            maskedTokenHint = uiState.cloudCompanion.maskedTokenHint,
+            onSave = { url, token ->
+                onSaveCloudConfig(url, token)
+                showCloudConfigDialog = false
+            },
+            onClear = {
+                onClearCloudConfig()
+                showCloudConfigDialog = false
+            },
+            onDismiss = { showCloudConfigDialog = false },
         )
     }
 
@@ -1586,6 +1627,292 @@ private fun LocalBackupAndRestoreCard(
             }
         }
     }
+}
+
+@Composable
+private fun CloudCompanionCard(
+    state: CloudCompanionState,
+    onConfigure: () -> Unit,
+    onToggleCloudSync: (Boolean) -> Unit,
+    onToggleCloudFareProxy: (Boolean) -> Unit,
+    onTestConnection: () -> Unit,
+    onTriggerCloudSync: () -> Unit,
+) {
+    val isReady = state.baseUrl.isNotBlank() && state.isTokenConfigured
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SettingsSectionHeader(
+                icon = Icons.Filled.CloudSync,
+                title = stringResource(R.string.settings_cloud_title),
+                subtitle = stringResource(R.string.settings_cloud_subtitle),
+                trailing = {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isReady) {
+                            UoDealTeal.copy(alpha = 0.16f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isReady) {
+                                    R.string.settings_cloud_status_ready
+                                } else {
+                                    R.string.settings_cloud_status_unconfigured
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isReady) {
+                                UoDealTeal
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                },
+            )
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = state.baseUrl.ifBlank { stringResource(R.string.settings_cloud_status_unconfigured) },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (state.isTokenConfigured && !state.maskedTokenHint.isNullOrBlank()) {
+                            Text(
+                                text = stringResource(
+                                    R.string.settings_apikey_configured,
+                                    state.maskedTokenHint,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = UoDealTeal,
+                            )
+                        }
+                    }
+                    TextButton(onClick = onConfigure) {
+                        Text(
+                            stringResource(
+                                if (isReady) {
+                                    R.string.settings_apikey_edit
+                                } else {
+                                    R.string.settings_apikey_configure
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_cloud_sync_switch_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_cloud_sync_switch_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = state.cloudSyncEnabled,
+                    onCheckedChange = onToggleCloudSync,
+                    enabled = isReady,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_cloud_fare_proxy_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_cloud_fare_proxy_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = state.cloudFareProxyEnabled,
+                    onCheckedChange = onToggleCloudFareProxy,
+                    enabled = isReady,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onTestConnection,
+                    enabled = isReady && !state.isTesting,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (state.isTesting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_cloud_test_btn),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = onTriggerCloudSync,
+                    enabled = isReady && !state.isTriggeringSync,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (state.isTriggeringSync) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_cloud_trigger_sync_btn),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CloudCompanionConfigDialog(
+    currentBaseUrl: String,
+    isTokenConfigured: Boolean,
+    maskedTokenHint: String?,
+    onSave: (String, String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var urlInput by rememberSaveable { mutableStateOf(currentBaseUrl) }
+    var tokenInput by rememberSaveable { mutableStateOf("") }
+    var showToken by rememberSaveable { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_cloud_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = { urlInput = it },
+                    label = { Text(stringResource(R.string.settings_cloud_url_label)) },
+                    placeholder = { Text(stringResource(R.string.settings_cloud_url_placeholder)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = { tokenInput = it },
+                    label = { Text(stringResource(R.string.settings_cloud_token_label)) },
+                    placeholder = {
+                        Text(
+                            if (isTokenConfigured && !maskedTokenHint.isNullOrBlank()) {
+                                stringResource(R.string.settings_cloud_token_keep_hint, maskedTokenHint)
+                            } else {
+                                stringResource(R.string.settings_cloud_token_placeholder)
+                            },
+                        )
+                    },
+                    singleLine = true,
+                    visualTransformation = if (showToken) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { showToken = !showToken }) {
+                            Icon(
+                                imageVector = if (showToken) {
+                                    Icons.Filled.VisibilityOff
+                                } else {
+                                    Icons.Filled.Visibility
+                                },
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(urlInput, tokenInput) },
+                enabled = urlInput.isNotBlank() && (tokenInput.isNotBlank() || isTokenConfigured),
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (currentBaseUrl.isNotBlank() || isTokenConfigured) {
+                    TextButton(onClick = onClear) {
+                        Text(
+                            text = stringResource(R.string.action_delete),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        },
+    )
 }
 
 @Composable

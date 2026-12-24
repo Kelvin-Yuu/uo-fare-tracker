@@ -6,6 +6,7 @@ import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import com.kelvinyuu.uofaretracker.core.domain.model.FareProviderOption
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
 import com.kelvinyuu.uofaretracker.core.preferences.SecureKeyStore
+import com.kelvinyuu.uofaretracker.core.preferences.UserPreferencesStore
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,6 +28,7 @@ class CustomHttpJsonFareProvider @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val json: Json,
     private val secureKeyStore: SecureKeyStore,
+    private val userPreferencesStore: UserPreferencesStore,
 ) : FarePriceProvider {
 
     override val option: FareProviderOption = FareProviderOption.CUSTOM_HTTP
@@ -35,7 +37,18 @@ class CustomHttpJsonFareProvider @Inject constructor(
         route: WatchedRouteEntity,
         nowEpochMs: Long,
     ): FareProviderResult = withContext(Dispatchers.IO) {
-        val endpoint = secureKeyStore.getSecret(SecureKeyStore.KEY_CUSTOM_FARE_ENDPOINT)?.trim()
+        val prefs = userPreferencesStore.getSnapshot()
+        val cloudBaseUrl = secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BASE_URL)?.trim()?.trimEnd('/')
+        val cloudToken = secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BEARER_TOKEN)?.trim()
+        val useCloudProxy = prefs.cloudFareProxyEnabled &&
+            !cloudBaseUrl.isNullOrEmpty() &&
+            !cloudToken.isNullOrEmpty()
+
+        val endpoint = if (useCloudProxy) {
+            "$cloudBaseUrl/v1/fares"
+        } else {
+            secureKeyStore.getSecret(SecureKeyStore.KEY_CUSTOM_FARE_ENDPOINT)?.trim()
+        }
         if (endpoint.isNullOrEmpty()) {
             return@withContext FareProviderResult.Unavailable("Missing custom fare endpoint")
         }
@@ -59,7 +72,11 @@ class CustomHttpJsonFareProvider @Inject constructor(
             urlBuilder.addQueryParameter("flightNumber", it)
         }
 
-        val request = Request.Builder().url(urlBuilder.build()).get().build()
+        val requestBuilder = Request.Builder().url(urlBuilder.build()).get()
+        if (useCloudProxy && cloudToken != null) {
+            requestBuilder.header("Authorization", "Bearer $cloudToken")
+        }
+        val request = requestBuilder.build()
         try {
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
@@ -81,10 +98,15 @@ class CustomHttpJsonFareProvider @Inject constructor(
                     obj["flightNumber"]?.jsonPrimitive?.contentOrNull ?: route.outboundFlightNumber,
                 )
                 val bookingUrl = obj["bookingUrl"]?.jsonPrimitive?.contentOrNull
+                val providerName = if (useCloudProxy) {
+                    obj["provider"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "CloudProxy"
+                } else {
+                    "CustomHTTP"
+                }
 
                 FareProviderResult.Success(
                     FareQuote(
-                        providerName = "CustomHTTP",
+                        providerName = providerName,
                         priceMinor = priceMinor,
                         currencyCode = currency,
                         fareTier = UoFareTier.ULTRA_LITE,

@@ -41,12 +41,22 @@ class FareProviderRouter @Inject constructor(
                 customHttpJsonFareProvider.fetchLowestFare(route, nowEpochMs)
 
             FareProviderOption.AUTO -> {
-                val chain = listOf(
-                    serpApiFareProvider,
-                    searchApiFareProvider,
-                    travelpayoutsFareProvider,
-                    customHttpJsonFareProvider,
-                )
+                val prefs = userPreferencesStore.getSnapshot()
+                val chain = if (prefs.cloudFareProxyEnabled) {
+                    listOf(
+                        customHttpJsonFareProvider,
+                        serpApiFareProvider,
+                        searchApiFareProvider,
+                        travelpayoutsFareProvider,
+                    )
+                } else {
+                    listOf(
+                        serpApiFareProvider,
+                        searchApiFareProvider,
+                        travelpayoutsFareProvider,
+                        customHttpJsonFareProvider,
+                    )
+                }
                 var sawQuotaLimit = false
                 var lastFailure: FareProviderResult? = null
 

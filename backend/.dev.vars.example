@@ -1,0 +1,13 @@
+# Local development secrets for Wrangler (`wrangler dev --local`)
+# Copy this file to `.dev.vars` and fill in real values. NEVER commit `.dev.vars`.
+
+# Required Bearer token for all /v1/* API routes
+API_BEARER_TOKEN=replace-with-strong-random-token
+
+# Upstream flight fare providers (optional per provider; configure at least one for live fare lookups)
+SERP_API_KEY=
+SEARCH_API_KEY=
+TRAVELPAYOUTS_TOKEN=
+
+# Optional comma-separated allowlist of sender email addresses for Cloudflare Email Routing
+ALLOWED_FORWARD_EMAIL=

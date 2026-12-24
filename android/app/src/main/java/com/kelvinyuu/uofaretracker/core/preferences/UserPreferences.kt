@@ -23,4 +23,6 @@ data class UserPreferences(
     val serpApiMonthlyQuotaLimit: Int = 220,
     val serpApiUsedCount: Int = 0,
     val parserSchemaVersion: Int = 1,
+    val cloudSyncEnabled: Boolean = false,
+    val cloudFareProxyEnabled: Boolean = false,
 )

@@ -270,7 +270,7 @@ class FareProvidersTest {
         val serpProvider = SerpApiFareProvider(okHttpClient, json, keyStore, server.url("/serp").toString())
         val searchProvider = SearchApiFareProvider(okHttpClient, json, keyStore, server.url("/search").toString())
         val tpProvider = TravelpayoutsFareProvider(okHttpClient, json, keyStore, server.url("/tp").toString())
-        val customProvider = CustomHttpJsonFareProvider(okHttpClient, json, keyStore)
+        val customProvider = CustomHttpJsonFareProvider(okHttpClient, json, keyStore, prefsStore)
 
         val router = FareProviderRouter(
             serpApiFareProvider = serpProvider,

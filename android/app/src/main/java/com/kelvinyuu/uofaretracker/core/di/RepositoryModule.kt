@@ -1,5 +1,6 @@
 package com.kelvinyuu.uofaretracker.core.di
 
+import com.kelvinyuu.uofaretracker.data.source.CloudAggregatorSourceAdapter
 import com.kelvinyuu.uofaretracker.data.source.HkExpressOfficialSourceAdapter
 import com.kelvinyuu.uofaretracker.data.source.PromoSourceAdapter
 import com.kelvinyuu.uofaretracker.data.source.RssWebhookSourceAdapter
@@ -31,5 +32,12 @@ abstract class RepositoryModule {
     @IntoSet
     abstract fun bindRssWebhookSourceAdapter(
         adapter: RssWebhookSourceAdapter,
+    ): PromoSourceAdapter
+
+    @Binds
+    @Singleton
+    @IntoSet
+    abstract fun bindCloudAggregatorSourceAdapter(
+        adapter: CloudAggregatorSourceAdapter,
     ): PromoSourceAdapter
 }

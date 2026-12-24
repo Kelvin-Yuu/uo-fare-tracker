@@ -157,6 +157,14 @@ class UserPreferencesStore(
         dataStore.edit { it[KEY_PARSER_SCHEMA_VERSION] = version }
     }
 
+    suspend fun setCloudSyncEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_CLOUD_SYNC_ENABLED] = enabled }
+    }
+
+    suspend fun setCloudFareProxyEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_CLOUD_FARE_PROXY_ENABLED] = enabled }
+    }
+
     private fun mapPreferences(prefs: Preferences): UserPreferences {
         return UserPreferences(
             primaryCurrency = CurrencyCode.fromNameOrDefault(
@@ -183,6 +191,8 @@ class UserPreferencesStore(
             serpApiMonthlyQuotaLimit = prefs[KEY_SERP_API_QUOTA_LIMIT] ?: 220,
             serpApiUsedCount = prefs[KEY_SERP_API_USED_COUNT] ?: 0,
             parserSchemaVersion = prefs[KEY_PARSER_SCHEMA_VERSION] ?: 1,
+            cloudSyncEnabled = prefs[KEY_CLOUD_SYNC_ENABLED] ?: false,
+            cloudFareProxyEnabled = prefs[KEY_CLOUD_FARE_PROXY_ENABLED] ?: false,
         )
     }
 
@@ -202,5 +212,7 @@ class UserPreferencesStore(
         val KEY_SERP_API_QUOTA_LIMIT = intPreferencesKey("serp_api_monthly_quota_limit")
         val KEY_SERP_API_USED_COUNT = intPreferencesKey("serp_api_used_count")
         val KEY_PARSER_SCHEMA_VERSION = intPreferencesKey("parser_schema_version")
+        val KEY_CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
+        val KEY_CLOUD_FARE_PROXY_ENABLED = booleanPreferencesKey("cloud_fare_proxy_enabled")
     }
 }

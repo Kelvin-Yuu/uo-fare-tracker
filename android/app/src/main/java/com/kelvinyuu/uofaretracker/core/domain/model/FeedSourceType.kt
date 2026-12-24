@@ -13,7 +13,8 @@ enum class FeedSourceType {
     OFFICIAL_ALERTS,
     RSS,
     WEBHOOK,
-    LOCAL_NOTIF;
+    LOCAL_NOTIF,
+    CLOUD_AGGREGATOR;
 
     companion object {
         fun fromNameOrDefault(name: String?, default: FeedSourceType = OFFICIAL_OFFERS_HK): FeedSourceType {

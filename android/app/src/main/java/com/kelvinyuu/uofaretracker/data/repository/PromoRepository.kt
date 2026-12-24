@@ -185,6 +185,40 @@ class PromoRepository @Inject constructor(
         feedSourceDao.deleteById(sourceId)
     }
 
+    suspend fun syncCloudAggregatorFeedSource(enabled: Boolean, cloudBaseUrl: String?) {
+        val existing = feedSourceDao.getByType(FeedSourceType.CLOUD_AGGREGATOR)
+        val normalizedBase = cloudBaseUrl?.trim()?.trimEnd('/')
+        if (enabled && !normalizedBase.isNullOrEmpty()) {
+            val dealsUrl = "$normalizedBase/v1/deals?includePartner=1&limit=100"
+            if (existing != null) {
+                val urlChanged = existing.url != dealsUrl
+                feedSourceDao.update(
+                    existing.copy(
+                        url = dealsUrl,
+                        enabled = true,
+                        etag = if (urlChanged) null else existing.etag,
+                        lastModified = if (urlChanged) null else existing.lastModified,
+                        lastError = if (urlChanged) null else existing.lastError,
+                        consecutiveFailures = if (urlChanged) 0 else existing.consecutiveFailures,
+                    ),
+                )
+            } else {
+                feedSourceDao.insert(
+                    FeedSourceEntity(
+                        name = "Cloud Companion",
+                        type = FeedSourceType.CLOUD_AGGREGATOR,
+                        platform = PromoPlatform.WEBSITE,
+                        url = dealsUrl,
+                        enabled = true,
+                        createdAtEpochMs = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        } else if (existing != null) {
+            feedSourceDao.setEnabled(existing.id, false)
+        }
+    }
+
     suspend fun syncAllEnabledSources(
         notifyNewDeals: Boolean = true,
         nowEpochMs: Long = System.currentTimeMillis(),

@@ -30,6 +30,7 @@ import com.kelvinyuu.uofaretracker.data.repository.ExchangeRateRepository
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRatesSnapshot
 import com.kelvinyuu.uofaretracker.data.repository.PromoRepository
 import com.kelvinyuu.uofaretracker.data.repository.TripRepository
+import com.kelvinyuu.uofaretracker.data.source.CloudAggregatorSourceAdapter
 import com.kelvinyuu.uofaretracker.ui.common.UiText
 import com.kelvinyuu.uofaretracker.ui.common.localizedName
 import com.kelvinyuu.uofaretracker.ui.common.localizedTitle
@@ -95,6 +96,16 @@ data class ApiKeyStatus(
     val maskedHint: String? = null,
 )
 
+data class CloudCompanionState(
+    val baseUrl: String = "",
+    val isTokenConfigured: Boolean = false,
+    val maskedTokenHint: String? = null,
+    val cloudSyncEnabled: Boolean = false,
+    val cloudFareProxyEnabled: Boolean = false,
+    val isTesting: Boolean = false,
+    val isTriggeringSync: Boolean = false,
+)
+
 data class SystemPermissionStatus(
     val notificationsGranted: Boolean = true,
     val exactAlarmsAllowed: Boolean = true,
@@ -112,6 +123,11 @@ private data class SettingsLocalState(
     val aiBaseUrl: String = "",
     val aiModel: String = "",
     val pendingImportJson: String? = null,
+    val cloudBaseUrl: String = "",
+    val isCloudTokenConfigured: Boolean = false,
+    val maskedCloudTokenHint: String? = null,
+    val isTestingCloud: Boolean = false,
+    val isTriggeringCloudSync: Boolean = false,
 )
 
 data class SettingsUiState(
@@ -131,6 +147,7 @@ data class SettingsUiState(
     val aiBaseUrl: String = "",
     val aiModel: String = "",
     val hasPendingImportConfirmation: Boolean = false,
+    val cloudCompanion: CloudCompanionState = CloudCompanionState(),
 )
 
 @HiltViewModel
@@ -142,6 +159,7 @@ class SettingsViewModel @Inject constructor(
     private val userPreferencesStore: UserPreferencesStore,
     private val secureKeyStore: SecureKeyStore,
     private val exactAlarmScheduler: ExactAlarmScheduler,
+    private val cloudAggregatorSourceAdapter: CloudAggregatorSourceAdapter,
 ) : ViewModel() {
 
     private val localStateFlow = MutableStateFlow(
@@ -172,6 +190,15 @@ class SettingsViewModel @Inject constructor(
             aiBaseUrl = local.aiBaseUrl,
             aiModel = local.aiModel,
             hasPendingImportConfirmation = local.pendingImportJson != null,
+            cloudCompanion = CloudCompanionState(
+                baseUrl = local.cloudBaseUrl,
+                isTokenConfigured = local.isCloudTokenConfigured,
+                maskedTokenHint = local.maskedCloudTokenHint,
+                cloudSyncEnabled = prefs.cloudSyncEnabled,
+                cloudFareProxyEnabled = prefs.cloudFareProxyEnabled,
+                isTesting = local.isTestingCloud,
+                isTriggeringSync = local.isTriggeringCloudSync,
+            ),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -191,11 +218,18 @@ class SettingsViewModel @Inject constructor(
                     runCatching { secureKeyStore.getSecret(SecureKeyStore.KEY_AI_MODEL) }.getOrNull().orEmpty(),
                 )
             }
+            val (cloudUrl, cloudToken) = withContext(Dispatchers.IO) {
+                runCatching { secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BASE_URL) }.getOrNull().orEmpty() to
+                    runCatching { secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BEARER_TOKEN) }.getOrNull()
+            }
             localStateFlow.update {
                 it.copy(
                     apiKeyStatuses = statuses,
                     aiBaseUrl = baseUrl,
                     aiModel = model,
+                    cloudBaseUrl = cloudUrl,
+                    isCloudTokenConfigured = !cloudToken.isNullOrBlank(),
+                    maskedCloudTokenHint = maskSecret(cloudToken),
                 )
             }
         }
@@ -589,6 +623,134 @@ class SettingsViewModel @Inject constructor(
         messageChannel.trySend(message)
     }
 
+    fun saveCloudConfig(baseUrl: String, bearerToken: String) {
+        val cleanUrl = baseUrl.trim().trimEnd('/')
+        val cleanToken = bearerToken.trim()
+        if (cleanUrl.isNotEmpty() &&
+            !cleanUrl.startsWith("http://", ignoreCase = true) &&
+            !cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            messageChannel.trySend(UiText.StringResource(R.string.settings_cloud_msg_err_url))
+            return
+        }
+        viewModelScope.launch {
+            val storedToken = withContext(Dispatchers.IO) {
+                if (cleanUrl.isNotEmpty()) {
+                    secureKeyStore.putSecret(SecureKeyStore.KEY_CLOUD_BASE_URL, cleanUrl)
+                } else {
+                    secureKeyStore.removeSecret(SecureKeyStore.KEY_CLOUD_BASE_URL)
+                }
+                if (cleanToken.isNotEmpty()) {
+                    secureKeyStore.putSecret(SecureKeyStore.KEY_CLOUD_BEARER_TOKEN, cleanToken)
+                }
+                secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BEARER_TOKEN)
+            }
+            val prefs = userPreferencesStore.getSnapshot()
+            if (prefs.cloudSyncEnabled) {
+                promoRepository.syncCloudAggregatorFeedSource(
+                    enabled = cleanUrl.isNotEmpty() && !storedToken.isNullOrBlank(),
+                    cloudBaseUrl = cleanUrl,
+                )
+            }
+            localStateFlow.update {
+                it.copy(
+                    cloudBaseUrl = cleanUrl,
+                    isCloudTokenConfigured = !storedToken.isNullOrBlank(),
+                    maskedCloudTokenHint = maskSecret(storedToken),
+                )
+            }
+            messageChannel.trySend(UiText.StringResource(R.string.settings_cloud_msg_saved))
+        }
+    }
+
+    fun clearCloudConfig() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                secureKeyStore.removeSecret(SecureKeyStore.KEY_CLOUD_BASE_URL)
+                secureKeyStore.removeSecret(SecureKeyStore.KEY_CLOUD_BEARER_TOKEN)
+            }
+            userPreferencesStore.setCloudSyncEnabled(false)
+            userPreferencesStore.setCloudFareProxyEnabled(false)
+            promoRepository.syncCloudAggregatorFeedSource(enabled = false, cloudBaseUrl = null)
+            localStateFlow.update {
+                it.copy(
+                    cloudBaseUrl = "",
+                    isCloudTokenConfigured = false,
+                    maskedCloudTokenHint = null,
+                )
+            }
+            messageChannel.trySend(UiText.StringResource(R.string.settings_cloud_msg_cleared))
+        }
+    }
+
+    fun setCloudSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val baseUrl = withContext(Dispatchers.IO) {
+                secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BASE_URL)
+            }
+            userPreferencesStore.setCloudSyncEnabled(enabled)
+            promoRepository.syncCloudAggregatorFeedSource(enabled = enabled, cloudBaseUrl = baseUrl)
+        }
+    }
+
+    fun setCloudFareProxyEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesStore.setCloudFareProxyEnabled(enabled)
+        }
+    }
+
+    fun testCloudConnection() {
+        if (localStateFlow.value.isTestingCloud) return
+        viewModelScope.launch {
+            localStateFlow.update { it.copy(isTestingCloud = true) }
+            try {
+                val (baseUrl, token) = withContext(Dispatchers.IO) {
+                    secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BASE_URL).orEmpty() to
+                        secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BEARER_TOKEN).orEmpty()
+                }
+                if (baseUrl.isBlank() || token.isBlank()) {
+                    messageChannel.trySend(UiText.StringResource(R.string.settings_cloud_msg_not_configured))
+                    return@launch
+                }
+                val result = cloudAggregatorSourceAdapter.testConnection(baseUrl, token)
+                result.onSuccess { count ->
+                    messageChannel.trySend(UiText.StringResource(R.string.settings_cloud_msg_test_ok, count))
+                }.onFailure { err ->
+                    val detail = err.message ?: appContext.getString(R.string.deals_msg_network_error)
+                    messageChannel.trySend(UiText.StringResource(R.string.settings_cloud_msg_test_fail, detail))
+                }
+            } finally {
+                localStateFlow.update { it.copy(isTestingCloud = false) }
+            }
+        }
+    }
+
+    fun triggerCloudSync() {
+        if (localStateFlow.value.isTriggeringCloudSync) return
+        viewModelScope.launch {
+            localStateFlow.update { it.copy(isTriggeringCloudSync = true) }
+            try {
+                val (baseUrl, token) = withContext(Dispatchers.IO) {
+                    secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BASE_URL).orEmpty() to
+                        secureKeyStore.getSecret(SecureKeyStore.KEY_CLOUD_BEARER_TOKEN).orEmpty()
+                }
+                if (baseUrl.isBlank() || token.isBlank()) {
+                    messageChannel.trySend(UiText.StringResource(R.string.settings_cloud_msg_not_configured))
+                    return@launch
+                }
+                val result = cloudAggregatorSourceAdapter.triggerRemoteSync(baseUrl, token)
+                result.onSuccess { newDeals ->
+                    messageChannel.trySend(UiText.StringResource(R.string.settings_cloud_msg_sync_ok, newDeals))
+                }.onFailure { err ->
+                    val detail = err.message ?: appContext.getString(R.string.deals_msg_network_error)
+                    messageChannel.trySend(UiText.StringResource(R.string.settings_cloud_msg_sync_fail, detail))
+                }
+            } finally {
+                localStateFlow.update { it.copy(isTriggeringCloudSync = false) }
+            }
+        }
+    }
+
     private fun readSystemPermissionStatus(): SystemPermissionStatus {
         val notifRuntimeGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
@@ -631,17 +793,16 @@ class SettingsViewModel @Inject constructor(
         return ApiKeySlot.entries.map { slot ->
             val secret = runCatching { secureKeyStore.getSecret(slot.storeKey) }.getOrNull()
             val configured = !secret.isNullOrBlank()
-            val masked = if (configured) {
-                val safe = secret.orEmpty()
-                if (safe.length >= 6) "••••${safe.takeLast(4)}" else "••••"
-            } else {
-                null
-            }
             ApiKeyStatus(
                 slot = slot,
                 isConfigured = configured,
-                maskedHint = masked,
+                maskedHint = maskSecret(secret),
             )
         }
+    }
+
+    private fun maskSecret(secret: String?): String? {
+        if (secret.isNullOrBlank()) return null
+        return if (secret.length >= 6) "••••${secret.takeLast(4)}" else "••••"
     }
 }

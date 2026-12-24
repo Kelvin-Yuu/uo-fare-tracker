@@ -1,6 +1,6 @@
 # UO雷达 / UO Radar — 香港快运（HK Express）优惠监控与行程助手 App
 
-面向个人及亲友自用的原生 Android 应用（Kotlin + Jetpack Compose + Material 3），专为**香港快运航空（HK Express，IATA：`UO`）**高频出行场景设计：**零登录、离线优先、本地 Room 数据库 + JSON 一键备份**，无需自建服务器即可开箱使用（当前已发布 **v1.0.0 / Milestone 1**，同时在仓库与架构中预留 Milestone 2/3/4 扩展接口）。
+面向个人及亲友自用的原生 Android 应用（Kotlin + Jetpack Compose + Material 3），专为**香港快运航空（HK Express，IATA：`UO`）**高频出行场景设计：**零登录、离线优先、本地 Room 数据库 + JSON 一键备份**，支持纯本机开箱即用，也可按需连接自托管 **Cloudflare Workers Cloud Companion**（当前已迭代至 **v1.4.0 / Milestone 1–4 完整实现**）。
 
 > **为什么需要 UO雷达？**
 > 香港快运作为典型的低成本航空（LCC），票价分为 **Ultra Lite / Lite / Essential / Max** 四档且行李规则差异极大（如 `Ultra Lite` 与 `Essential` 均不含 7kg 登机箱，登机口补购费约 HK\$800），加之香港国际机场采用 **T2 二号客运大楼 · U 区** 值机、部分内地及东南亚航点不支持网上值机，以及抢票活动多分散在官网与社交平台。**UO雷达**将「官方优惠聚合 + 开抢双闹钟 + 含税四档算价 + 登机牌防坑管理」集于一身，全部数据仅存本机。
@@ -9,17 +9,18 @@
 
 ## 核心功能一览
 
-> 下方按版本进度区分：**`[v1.0.0 已上线]`** 为当前发行版可用功能，**`[M2 / M3 规划]`** 为后续里程碑能力。
+> 下方按版本里程碑汇总已实现能力：**`v1.0.0`（M1 核心）** · **`v1.1.0`（M2 查价）** · **`v1.2.0`（M3 端侧智能）** · **`v1.3.0`（全量多语言与视觉打磨）** · **`v1.4.0`（M4 Cloud Companion）**。
 
 ### 1. 优惠雷达（Deals）
-- **官方直采与严格降噪 `[v1.0.0 已上线]`**：自动礼貌抓取 HK Express 官网繁/简活动页（`/zh-hk/offers`、`/zh-cn/offers`）、媒体中心（`/zh-hk/about-us/media-centre`）与首页重要出行通告；**默认聚焦「机票闪促 + 新航线首航 + 重要运营通告」**，自动过滤 Klook / 酒店 / 保险 / 信用卡 / 接驳车船等周边推广（设置页可按需开启）。
-- **手动录入与系统分享导入 `[v1.0.0 已上线]`**：支持 Android 系统分享（`ACTION_SEND`）以及应用内粘贴小红书/微信/官网文案，自动提取优惠价格、票价档位、优惠码与航点代码，一键存入本地雷达。
-- **克制、高信噪比提醒 `[v1.0.0 已上线]`**：闪促开抢精确闹钟（默认 **T-15 分钟 + T-2 分钟**）由用户在活动卡片上**手动点击「设闹钟」**触发，并在设备重启后自动恢复（`BootCompletedReceiver`），绝不自动打扰。
-- **多平台智能解析扩展 `[M3 规划]`**：后续将接入自定义 RSS / Atom / JSON Webhook 订阅源、端侧 **ML Kit 中文离线 OCR** 海报识别、可选用户自填 **Gemini / OpenAI 兼容 API Key** 智能解析以及可选静默通知栏监听（设置页已预留加密 Key 存储槽位）。
+- **官方直采与严格降噪 `[v1.0.0]`**：自动礼貌抓取 HK Express 官网繁/简活动页（`/zh-hk/offers`、`/zh-cn/offers`）、媒体中心（`/zh-hk/about-us/media-centre`）与首页重要出行通告；**默认聚焦「机票闪促 + 新航线首航 + 重要运营通告」**，自动过滤 Klook / 酒店 / 保险 / 信用卡 / 接驳车船等周边推广（设置页可按需开启）。
+- **手动录入与系统分享导入 `[v1.0.0]`**：支持 Android 系统分享（`ACTION_SEND`）以及应用内粘贴小红书/微信/官网文案，自动提取优惠价格、票价档位、优惠码与航点代码，一键存入本地雷达。
+- **克制、高信噪比提醒 `[v1.0.0]`**：闪促开抢精确闹钟（默认 **T-15 分钟 + T-2 分钟**）由用户在活动卡片上**手动点击「设闹钟」**触发，并在设备重启后自动恢复（`BootCompletedReceiver`），绝不自动打扰。
+- **多平台智能解析与端侧 OCR `[v1.2.0 / M3]`**：支持自定义 RSS / Atom / JSON Webhook 订阅源、端侧 **ML Kit 中文离线 OCR** 海报识别、可选用户自填 **Gemini / OpenAI 兼容 API Key** 智能解析以及可选静默通知栏监听。
+- **云端 24 小时聚合同步 `[v1.4.0 / M4]`**：可按需接入自托管 Cloudflare Workers（`backend/`）的 `/v1/deals` 与 `/v1/sync` 接口，配合 `ETag` / `If-None-Match` 实现省流同步。
 
 ### 2. 航线追踪（Track）与廉航真实总价计算器
-- **廉航真实总价计算器 `[v1.0.0 已上线]`**：内置 30+ HK Express 航点（[uo_airports.json](android/app/src/main/assets/uo_airports.json)），横向对比 **Ultra Lite（轻便飞）/ Lite（经济飞）/ Essential（随心飞）/ Max（无忧飞）** 四档落地总价，支持额外 20kg/32kg 托运、标准选座与 9 项可编辑机场税费/附加费微调，自动给出最省档位推荐并实时展示 **CNY / HKD / MOP** 三币种金额。
-- **多源自动查价与降价提醒 `[M2 规划]`**：规划支持 **SerpApi Google Flights**、**SearchApi.io**、**Travelpayouts Data API**、Custom HTTP JSON 与智能固定/弹性日期路由，在满足 `当前价 ≤ 目标价`、`较历史均价跌幅 ≥ 15%` 或 `创历史新低` 时推送提醒并内置月度配额保护（设置页已预留对应 API Key AES-GCM 加密配置区）。
+- **廉航真实总价计算器 `[v1.0.0]`**：内置 30+ HK Express 航点（[uo_airports.json](android/app/src/main/assets/uo_airports.json)），横向对比 **Ultra Lite（轻便飞）/ Lite（经济飞）/ Essential（随心飞）/ Max（无忧飞）** 四档落地总价，支持额外 20kg/32kg 托运、标准选座与 9 项可编辑机场税费/附加费微调，自动给出最省档位推荐并实时展示 **CNY / HKD / MOP** 三币种金额。
+- **多源自动查价、趋势图与云端共享缓存 `[v1.1.0–v1.4.0]`**：支持 **SerpApi Google Flights**、**SearchApi.io**、**Travelpayouts Data API**、Custom HTTP JSON 与 Demo Mock 多源智能路由与月度配额保护；开启 **Cloud Companion 共享查价缓存** 后，`AUTO` 模式优先查询 `/v1/fares`，未命中或异常时无缝回退本机直连查价源。
 
 ### 3. 我的行程（Trips）
 - **多人多程规范化管理与智能粘贴 `[v1.0.0 已上线]`**：支持手动录入及确认单全文离线正则解析；单个 6 位 PNR 订单支持绑定**多名乘客 + 往返/多段航班**，精确记录每位乘客各自的票价档位、登机箱权限、托运重量与座位号。
@@ -51,6 +52,8 @@ uo-fare-tracker/
 ├── README.md
 ├── docs/
 │   └── architecture.md        # 详细架构设计、Room 表结构、Adapter 契约与路线图
+├── backend/                   # Cloudflare Workers Cloud Companion（v1.4.0 / M4）
+│   └── README.md              # Cloud Companion 部署、D1/KV/Cron 与 API 说明
 └── android/                   # Android Studio 工程根目录
     ├── gradlew / gradlew.bat
     ├── settings.gradle.kts    # 已内置 Google Maven Central 镜像优先策略
@@ -60,16 +63,16 @@ uo-fare-tracker/
         └── test/              # 单元测试与 HTML / JSON / 确认单 Fixture
 ```
 
-详细架构与数据库设计请查阅 [docs/architecture.md](docs/architecture.md)。
+详细架构与数据库设计请查阅 [docs/architecture.md](docs/architecture.md)，Cloud Companion 部署说明请查阅 [backend/README.md](backend/README.md)。
 
 ---
 
 ## 里程碑规划（Milestones）
 
-- **Milestone 1（核心 MVP · ✅ 已完成 `v1.0.0`）**：Android 工程脚手架、9 表 Room 数据库、HK Express 官网繁/简与媒体中心抓取、优惠雷达（含严格范围过滤、`ACTION_SEND` 分享/文本解析录入与手动开抢闹钟）、可编辑税费 LCC 四档总价对比计算器、多人多程我的行程（行李防坑 / T2 U 区 / T-48h 闹钟 / 日历同步 / 年度统计）、CNY/HKD/MOP 汇率与 JSON 备份、Android Keystore API Key 加密配置区。
-- **Milestone 2（多源价格追踪 · 规划中）**：SerpApi / SearchApi.io / Travelpayouts / Custom HTTP / Demo Mock 多源适配器与固定/弹性日期智能路由、月度配额保护、价格趋势折线图、可选 AirLabs/AeroDataBox 航班动态。
-- **Milestone 3（多平台闭环与端侧智能 · 规划中）**：自定义 RSS / Webhook 源、端侧 ML Kit 海报/确认单离线 OCR、可选 Gemini / OpenAI 兼容 AI 解析、可选静默高信噪比通知栏监听（微信/小红书/HK Express App）。
-- **Milestone 4（可选 Phase 2 · 规划中）**：按需在 `backend/` 扩展轻量云端聚合与官方 Newsletter 邮件路由，Android 端通过可插拔 Adapter 无缝对接。
+- **Milestone 1（核心 MVP · ✅ `v1.0.0`）**：Android 工程脚手架、9 表 Room 数据库、HK Express 官网繁/简与媒体中心抓取、优惠雷达（含严格范围过滤、`ACTION_SEND` 分享/文本解析录入与手动开抢闹钟）、可编辑税费 LCC 四档总价对比计算器、多人多程我的行程（行李防坑 / T2 U 区 / T-48h 闹钟 / 日历同步 / 年度统计）、CNY/HKD/MOP 汇率与 JSON 备份、Android Keystore API Key 加密配置区。
+- **Milestone 2（多源价格追踪 · ✅ `v1.1.0`）**：SerpApi / SearchApi.io / Travelpayouts / Custom HTTP / Demo Mock 多源适配器与固定/弹性日期智能路由、月度配额保护、价格趋势折线图。
+- **Milestone 3（多平台闭环与端侧智能 · ✅ `v1.2.0` / `v1.3.0`）**：自定义 RSS / Webhook 源、端侧 ML Kit 海报/确认单离线 OCR、可选 Gemini / OpenAI 兼容 AI 解析、可选静默高信噪比通知栏监听，以及简/繁/英全量多语言资源化。
+- **Milestone 4（Cloud Companion · ✅ `v1.4.0`）**：基于 Cloudflare Workers 的轻量云端伴侣（[backend/README.md](backend/README.md)），提供 `/v1/deals`（24h 优惠聚合 + ETag）、`/v1/sync`（远端抓取触发）与 `/v1/fares`（共享查价缓存代理），Android 端在设置页支持 AES-GCM 加密配置、连接测试与 `AUTO` 查价云端优先回退。
 
 ---
 

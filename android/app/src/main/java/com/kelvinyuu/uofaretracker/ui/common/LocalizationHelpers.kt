@@ -224,6 +224,7 @@ fun FeedSourceEntity.localizedName(context: Context): String = when (type) {
     FeedSourceType.RSS -> name.ifBlank { context.getString(R.string.feed_source_rss) }
     FeedSourceType.WEBHOOK -> name.ifBlank { context.getString(R.string.feed_source_webhook) }
     FeedSourceType.LOCAL_NOTIF -> name.ifBlank { context.getString(R.string.feed_source_local_notif) }
+    FeedSourceType.CLOUD_AGGREGATOR -> context.getString(R.string.feed_source_cloud_aggregator)
 }
 
 @Composable
@@ -235,6 +236,7 @@ fun FeedSourceEntity.localizedName(): String = when (type) {
     FeedSourceType.RSS -> name.ifBlank { stringResource(R.string.feed_source_rss) }
     FeedSourceType.WEBHOOK -> name.ifBlank { stringResource(R.string.feed_source_webhook) }
     FeedSourceType.LOCAL_NOTIF -> name.ifBlank { stringResource(R.string.feed_source_local_notif) }
+    FeedSourceType.CLOUD_AGGREGATOR -> stringResource(R.string.feed_source_cloud_aggregator)
 }
 
 @Composable
