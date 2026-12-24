@@ -106,11 +106,19 @@ class BookingConfirmationTextParser @Inject constructor() {
             val flightMatches = FLIGHT_NUMBER_REGEX.findAll(line).toList()
             if (flightMatches.isEmpty()) continue
 
-            // Combine current line + next line (in case route/time wraps onto next line)
+            // Combine current line + following lines up to the next flight number (handles WebView innerText)
             val contextWindow = buildString {
                 append(line)
-                if (index + 1 < lines.size && !FLIGHT_NUMBER_REGEX.containsMatchIn(lines[index + 1])) {
-                    append(' ').append(lines[index + 1])
+                var lookahead = index + 1
+                var appended = 0
+                while (lookahead < lines.size && appended < MAX_SEGMENT_LOOKAHEAD_LINES) {
+                    val nextLine = lines[lookahead]
+                    if (FLIGHT_NUMBER_REGEX.containsMatchIn(nextLine)) break
+                    if (nextLine.isNotBlank()) {
+                        append(' ').append(nextLine.trim())
+                        appended++
+                    }
+                    lookahead++
                 }
             }
 
@@ -239,7 +247,7 @@ class BookingConfirmationTextParser @Inject constructor() {
                 .getOrNull()
                 ?.let { results.add(it) }
         }
-        if (results.isNotEmpty()) return results
+        if (results.isNotEmpty()) return expandSingleDateWithExtraTimes(results, text)
 
         // Chinese date + time e.g. 2026年7月15日 09:20
         for (match in ZH_DATE_TIME_REGEX.findAll(text)) {
@@ -252,7 +260,7 @@ class BookingConfirmationTextParser @Inject constructor() {
                 .getOrNull()
                 ?.let { results.add(it) }
         }
-        if (results.isNotEmpty()) return results
+        if (results.isNotEmpty()) return expandSingleDateWithExtraTimes(results, text)
 
         // English dd MMM yyyy HH:mm e.g. 15 Jul 2026 09:20
         for (match in EN_DATE_TIME_REGEX.findAll(text)) {
@@ -265,31 +273,75 @@ class BookingConfirmationTextParser @Inject constructor() {
                 .getOrNull()
                 ?.let { results.add(it) }
         }
-        if (results.isNotEmpty()) return results
+        if (results.isNotEmpty()) return expandSingleDateWithExtraTimes(results, text)
 
-        // Fallback: single date + multiple HH:mm times on the same line
-        val dateMatch = ISO_DATE_ONLY_REGEX.find(text)
-        if (dateMatch != null) {
-            val date = runCatching {
-                LocalDate.of(
-                    dateMatch.groupValues[1].toInt(),
-                    dateMatch.groupValues[2].toInt(),
-                    dateMatch.groupValues[3].toInt(),
-                )
-            }.getOrNull()
-            if (date != null) {
-                val times = TIME_ONLY_REGEX.findAll(text).mapNotNull { m ->
-                    runCatching {
-                        LocalTime.of(m.groupValues[1].toInt(), m.groupValues[2].toInt())
-                    }.getOrNull()
-                }.toList()
-                if (times.isNotEmpty()) {
-                    return times.map { LocalDateTime.of(date, it) }
+        // Fallback: separate date(s) + HH:mm times across lines (common in WebView innerText)
+        val dates = extractDatesOnly(text)
+        if (dates.isNotEmpty()) {
+            val times = TIME_ONLY_REGEX.findAll(text).mapNotNull { m ->
+                runCatching {
+                    LocalTime.of(m.groupValues[1].toInt(), m.groupValues[2].toInt())
+                }.getOrNull()
+            }.toList()
+            if (times.isNotEmpty()) {
+                return times.mapIndexed { idx, time ->
+                    val date = dates.getOrElse(idx) { dates.last() }
+                    LocalDateTime.of(date, time)
                 }
-                return listOf(LocalDateTime.of(date, LocalTime.of(0, 0)))
             }
+            return dates.map { LocalDateTime.of(it, LocalTime.of(0, 0)) }
         }
         return emptyList()
+    }
+
+    private fun extractDatesOnly(text: String): List<LocalDate> {
+        val dates = mutableListOf<LocalDate>()
+        for (match in ISO_DATE_ONLY_REGEX.findAll(text)) {
+            runCatching {
+                LocalDate.of(
+                    match.groupValues[1].toInt(),
+                    match.groupValues[2].toInt(),
+                    match.groupValues[3].toInt(),
+                )
+            }.getOrNull()?.let { dates.add(it) }
+        }
+        if (dates.isNotEmpty()) return dates
+
+        for (match in ZH_DATE_ONLY_REGEX.findAll(text)) {
+            runCatching {
+                LocalDate.of(
+                    match.groupValues[1].toInt(),
+                    match.groupValues[2].toInt(),
+                    match.groupValues[3].toInt(),
+                )
+            }.getOrNull()?.let { dates.add(it) }
+        }
+        if (dates.isNotEmpty()) return dates
+
+        for (match in EN_DATE_ONLY_REGEX.findAll(text)) {
+            val day = match.groupValues[1].toIntOrNull() ?: continue
+            val month = parseEnglishMonth(match.groupValues[2]) ?: continue
+            val year = match.groupValues[3].toIntOrNull() ?: continue
+            runCatching { LocalDate.of(year, month, day) }
+                .getOrNull()?.let { dates.add(it) }
+        }
+        return dates
+    }
+
+    private fun expandSingleDateWithExtraTimes(
+        results: List<LocalDateTime>,
+        text: String,
+    ): List<LocalDateTime> {
+        if (results.size != 1) return results
+        val baseDate = results[0].toLocalDate()
+        val allTimes = TIME_ONLY_REGEX.findAll(text).mapNotNull { m ->
+            runCatching { LocalTime.of(m.groupValues[1].toInt(), m.groupValues[2].toInt()) }.getOrNull()
+        }.toList()
+        return if (allTimes.size >= 2) {
+            allTimes.map { LocalDateTime.of(baseDate, it) }
+        } else {
+            results
+        }
     }
 
     internal fun detectFareTier(text: String): UoFareTier? {
@@ -425,6 +477,7 @@ class BookingConfirmationTextParser @Inject constructor() {
     }
 
     companion object {
+        private const val MAX_SEGMENT_LOOKAHEAD_LINES = 8
         private val ISO_LOCAL_DT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE_TIME
 
         private val LABELED_PNR_REGEX = Regex(
@@ -443,6 +496,11 @@ class BookingConfirmationTextParser @Inject constructor() {
             RegexOption.IGNORE_CASE,
         )
         private val ISO_DATE_ONLY_REGEX = Regex("""(\d{4})[-/](\d{1,2})[-/](\d{1,2})""")
+        private val ZH_DATE_ONLY_REGEX = Regex("""(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?""")
+        private val EN_DATE_ONLY_REGEX = Regex(
+            """(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})""",
+            RegexOption.IGNORE_CASE,
+        )
         private val TIME_ONLY_REGEX = Regex("""\b([01]?\d|2[0-3]):([0-5]\d)\b""")
 
         private val BAGGAGE_KG_REGEX = Regex("""(\d{1,2})\s*(?:kg|KG|公斤|千克)""", RegexOption.IGNORE_CASE)
@@ -456,7 +514,7 @@ class BookingConfirmationTextParser @Inject constructor() {
         )
 
         private val PASSENGER_SECTION_HEADER_REGEX = Regex(
-            """(?:乘机人|乘機人|旅客|乘客|Passengers?|Travellers?)""",
+            """(?:乘机人(?:资料|信息)?|乘機人(?:資料|資訊)?|旅客(?:资料|信息|資料|資訊)?|乘客(?:姓名)?|Passengers?(?:\s*Details)?|Travellers?)""",
             RegexOption.IGNORE_CASE,
         )
         private val STOP_SECTION_REGEX = Regex(

@@ -2,27 +2,52 @@ package com.kelvinyuu.uofaretracker.ui.tracker
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.AirportEntity
+import com.kelvinyuu.uofaretracker.core.database.entity.WatchedRouteEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
+import com.kelvinyuu.uofaretracker.core.domain.calculator.FarePriceAnalyzer
 import com.kelvinyuu.uofaretracker.core.domain.calculator.LccCostBreakdown
 import com.kelvinyuu.uofaretracker.core.domain.calculator.LccFeePreset
 import com.kelvinyuu.uofaretracker.core.domain.calculator.LccTotalCostCalculator
 import com.kelvinyuu.uofaretracker.core.domain.calculator.TierCostComparison
+import com.kelvinyuu.uofaretracker.core.domain.model.AirportGroupCatalog
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
+import com.kelvinyuu.uofaretracker.core.domain.model.FareProviderOption
+import com.kelvinyuu.uofaretracker.core.domain.model.OtaPlatform
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
+import com.kelvinyuu.uofaretracker.core.domain.model.WatchTripType
 import com.kelvinyuu.uofaretracker.core.preferences.UserPreferencesStore
 import com.kelvinyuu.uofaretracker.data.repository.AirportRepository
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRateRepository
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRatesSnapshot
+import com.kelvinyuu.uofaretracker.data.repository.FareWatchRepository
+import com.kelvinyuu.uofaretracker.data.repository.WatchedRouteWithSnapshots
+import com.kelvinyuu.uofaretracker.ui.common.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.math.roundToInt
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class TrackerTabMode {
+    WATCHLIST,
+    CALCULATOR,
+}
+
+private data class WatchControlState(
+    val activeTab: TrackerTabMode = TrackerTabMode.WATCHLIST,
+    val isCheckingPrices: Boolean = false,
+    val checkingRouteId: Long? = null,
+)
 
 private data class CalculatorDraft(
     val originIata: String = DEFAULT_ORIGIN_IATA,
@@ -92,6 +117,11 @@ data class TrackerUiState(
         baseFareHkd = 188.0,
         tripSegments = 2,
     ),
+    val watchedRoutes: List<WatchedRouteWithSnapshots> = emptyList(),
+    val isCheckingPrices: Boolean = false,
+    val checkingRouteId: Long? = null,
+    val activeTab: TrackerTabMode = TrackerTabMode.WATCHLIST,
+    val hasDemoRoutes: Boolean = false,
 ) {
     val originAirport: AirportEntity?
         get() = airports.firstOrNull { it.iata.equals(originIata, ignoreCase = true) }
@@ -111,21 +141,29 @@ class TrackerViewModel @Inject constructor(
     private val airportRepository: AirportRepository,
     private val exchangeRateRepository: ExchangeRateRepository,
     private val userPreferencesStore: UserPreferencesStore,
+    private val fareWatchRepository: FareWatchRepository,
 ) : ViewModel() {
 
     private val draftFlow = MutableStateFlow(CalculatorDraft())
+    private val watchControlFlow = MutableStateFlow(WatchControlState())
+
+    private val _messages = Channel<UiText>(Channel.BUFFERED)
+    val messages: Flow<UiText> = _messages.receiveAsFlow()
 
     val uiState: StateFlow<TrackerUiState> = combine(
-        draftFlow,
+        combine(draftFlow, watchControlFlow, ::Pair),
         airportRepository.observeAirports(),
         exchangeRateRepository.observeRatesSnapshot(),
         userPreferencesStore.preferencesFlow,
-    ) { draft, airports, ratesSnapshot, prefs ->
+        fareWatchRepository.observeWatchedRoutesWithSnapshots(),
+    ) { (draft, watchControl), airports, ratesSnapshot, prefs, watchedRoutes ->
         buildUiState(
             draft = draft,
+            watchControl = watchControl,
             airports = airports,
             ratesSnapshot = ratesSnapshot,
             primaryCurrency = prefs.primaryCurrency,
+            watchedRoutes = watchedRoutes,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -286,6 +324,234 @@ class TrackerViewModel @Inject constructor(
         draftFlow.update { it.copy(maxUpgradeInput = sanitizeDecimalInput(raw)) }
     }
 
+    fun selectTab(tab: TrackerTabMode) {
+        watchControlFlow.update { it.copy(activeTab = tab) }
+    }
+
+    fun saveWatchedRoute(route: WatchedRouteEntity) {
+        viewModelScope.launch {
+            runCatching {
+                fareWatchRepository.saveRoute(route)
+            }.onSuccess {
+                _messages.send(UiText.StringResource(R.string.watch_msg_route_saved))
+            }.onFailure { error ->
+                _messages.send(
+                    UiText.StringResource(
+                        R.string.watch_msg_check_failed,
+                        error.message ?: "",
+                    ),
+                )
+            }
+        }
+    }
+
+    fun deleteWatchedRoute(routeId: Long) {
+        viewModelScope.launch {
+            runCatching {
+                fareWatchRepository.deleteRoute(routeId)
+            }.onSuccess {
+                _messages.send(UiText.StringResource(R.string.watch_msg_route_deleted))
+            }
+        }
+    }
+
+    fun setRouteEnabled(routeId: Long, enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                fareWatchRepository.setRouteEnabled(routeId, enabled)
+            }.onSuccess {
+                _messages.send(
+                    UiText.StringResource(
+                        if (enabled) R.string.watch_msg_route_enabled else R.string.watch_msg_route_paused,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun checkRouteNow(routeId: Long) {
+        if (watchControlFlow.value.isCheckingPrices) return
+        viewModelScope.launch {
+            watchControlFlow.update {
+                it.copy(isCheckingPrices = true, checkingRouteId = routeId)
+            }
+            try {
+                val result = fareWatchRepository.checkRouteNow(routeId)
+                when {
+                    result.quotaLimited -> {
+                        _messages.send(UiText.StringResource(R.string.watch_msg_check_quota))
+                    }
+                    result.succeeded -> {
+                        val state = uiState.value
+                        val primary = state.primaryCurrency
+                        val priceHkd = result.priceHkd ?: 0.0
+                        val converted = ExchangeRateConverter.convert(
+                            amount = priceHkd,
+                            from = CurrencyCode.HKD,
+                            to = primary,
+                            rates = state.ratesSnapshot.ratesPerHkd,
+                        )
+                        val formattedPrice = primary.format(converted, decimals = 0)
+                        _messages.send(
+                            UiText.StringResource(
+                                R.string.watch_msg_check_success,
+                                result.providerUsed,
+                                formattedPrice,
+                            ),
+                        )
+                    }
+                    else -> {
+                        _messages.send(
+                            UiText.StringResource(
+                                R.string.watch_msg_check_failed,
+                                result.errorMessage ?: "",
+                            ),
+                        )
+                    }
+                }
+            } finally {
+                watchControlFlow.update {
+                    it.copy(isCheckingPrices = false, checkingRouteId = null)
+                }
+            }
+        }
+    }
+
+    fun checkAllEnabledRoutes() {
+        if (watchControlFlow.value.isCheckingPrices) return
+        viewModelScope.launch {
+            watchControlFlow.update {
+                it.copy(isCheckingPrices = true, checkingRouteId = null)
+            }
+            try {
+                val summary = fareWatchRepository.checkAllEnabledRoutes()
+                _messages.send(
+                    UiText.StringResource(
+                        R.string.watch_msg_batch_done,
+                        summary.succeeded,
+                        summary.totalChecked,
+                        summary.alertsSent,
+                    ),
+                )
+            } catch (e: Exception) {
+                _messages.send(
+                    UiText.StringResource(
+                        R.string.watch_msg_check_failed,
+                        e.message ?: "",
+                    ),
+                )
+            } finally {
+                watchControlFlow.update {
+                    it.copy(isCheckingPrices = false, checkingRouteId = null)
+                }
+            }
+        }
+    }
+
+    fun recordManualSnapshot(
+        routeId: Long,
+        priceMajor: Double,
+        currency: CurrencyCode,
+        platform: OtaPlatform,
+        fareTier: UoFareTier,
+        flightNumber: String?,
+        note: String?,
+    ) {
+        if (!priceMajor.isFinite() || priceMajor <= 0.0) {
+            viewModelScope.launch {
+                _messages.send(UiText.StringResource(R.string.watch_msg_invalid_price))
+            }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                fareWatchRepository.recordManualSnapshot(
+                    routeId = routeId,
+                    priceMajor = priceMajor,
+                    currency = currency,
+                    platform = platform,
+                    fareTier = fareTier,
+                    flightNumber = FarePriceAnalyzer.normalizeFlightNumber(flightNumber),
+                    note = note?.trim()?.takeIf { it.isNotEmpty() },
+                )
+            }.onSuccess {
+                _messages.send(UiText.StringResource(R.string.watch_msg_manual_recorded))
+            }.onFailure { error ->
+                _messages.send(
+                    UiText.StringResource(
+                        R.string.watch_msg_check_failed,
+                        error.message ?: "",
+                    ),
+                )
+            }
+        }
+    }
+
+    fun seedDemoRoutes() {
+        viewModelScope.launch {
+            runCatching {
+                fareWatchRepository.seedDemoRoutes()
+            }.onSuccess {
+                _messages.send(UiText.StringResource(R.string.watch_msg_demo_seeded))
+            }
+        }
+    }
+
+    fun clearDemoRoutes() {
+        viewModelScope.launch {
+            runCatching {
+                fareWatchRepository.clearDemoRoutes()
+            }.onSuccess {
+                _messages.send(UiText.StringResource(R.string.watch_msg_demo_cleared))
+            }
+        }
+    }
+
+    fun loadRouteIntoCalculator(item: WatchedRouteWithSnapshots) {
+        val route = item.route
+        val legs = FarePriceAnalyzer.parseLegs(route.legsJson)
+        val rawOrigin = if (route.tripType == WatchTripType.MULTI_CITY && legs.isNotEmpty()) {
+            legs.first().originIata
+        } else {
+            route.originIata
+        }
+        val rawDest = if (route.tripType == WatchTripType.MULTI_CITY && legs.isNotEmpty()) {
+            legs.first().destinationIata
+        } else {
+            route.destinationIata
+        }
+        val origin = AirportGroupCatalog.expandToIatas(rawOrigin).firstOrNull() ?: rawOrigin
+        val dest = AirportGroupCatalog.expandToIatas(rawDest).firstOrNull() ?: rawDest
+        val isRoundTrip = route.tripType != WatchTripType.ONE_WAY
+        val segments = if (isRoundTrip) 2 else 1
+        val latestHkd = item.summary.latestPriceHkd
+
+        draftFlow.update { current ->
+            val updatedBaseFare = if (latestHkd != null && latestHkd > 0.0) {
+                (latestHkd / segments).roundToInt().coerceAtLeast(1).toString()
+            } else {
+                current.baseFareInput
+            }
+            val updatedInputCurrency = if (latestHkd != null && latestHkd > 0.0) {
+                CurrencyCode.HKD
+            } else {
+                current.inputCurrency
+            }
+            current.copy(
+                originIata = origin,
+                destinationIata = dest,
+                isRoundTrip = isRoundTrip,
+                selectedTier = route.preferredTier,
+                baseFareInput = updatedBaseFare,
+                inputCurrency = updatedInputCurrency,
+            ).withSmartDefaultTaxesIfNotManual()
+        }
+        watchControlFlow.update { it.copy(activeTab = TrackerTabMode.CALCULATOR) }
+        viewModelScope.launch {
+            _messages.send(UiText.StringResource(R.string.watch_msg_loaded_into_calc))
+        }
+    }
+
     fun resetFeePresetsToDefaults() {
         draftFlow.update { current ->
             current.copy(
@@ -313,9 +579,11 @@ class TrackerViewModel @Inject constructor(
 
     private fun buildUiState(
         draft: CalculatorDraft,
+        watchControl: WatchControlState,
         airports: List<AirportEntity>,
         ratesSnapshot: ExchangeRatesSnapshot,
         primaryCurrency: CurrencyCode,
+        watchedRoutes: List<WatchedRouteWithSnapshots>,
     ): TrackerUiState {
         val rawBaseFare = draft.baseFareInput.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
         val baseFareHkd = ExchangeRateConverter.convert(
@@ -353,6 +621,11 @@ class TrackerViewModel @Inject constructor(
             preset = preset,
         )
 
+        val hasDemo = watchedRoutes.any { item ->
+            item.route.providerPreference.equals(FareProviderOption.DEMO_MOCK.code, ignoreCase = true) ||
+                item.snapshots.any { it.providerName.equals(FareProviderOption.DEMO_MOCK.code, ignoreCase = true) }
+        }
+
         return TrackerUiState(
             airports = airports,
             originIata = draft.originIata,
@@ -376,6 +649,11 @@ class TrackerViewModel @Inject constructor(
             primaryCurrency = primaryCurrency,
             ratesSnapshot = ratesSnapshot,
             breakdown = breakdown,
+            watchedRoutes = watchedRoutes,
+            isCheckingPrices = watchControl.isCheckingPrices,
+            checkingRouteId = watchControl.checkingRouteId,
+            activeTab = watchControl.activeTab,
+            hasDemoRoutes = hasDemo,
         )
     }
 

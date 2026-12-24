@@ -602,4 +602,183 @@
     <string name="apikey_ai_title">AI 海报智能解析 Key（可选）</string>
     <string name="apikey_ai_subtitle">Gemini / OpenAI 兼容接口，解析小红书/微信复杂活动海报</string>
     <string name="apikey_ai_placeholder">输入 Gemini 或 OpenAI 兼容 API Key</string>
+
+    <!-- v1.2.0 Route Watch & Multi-Airport & OTA Compare -->
+    <string name="watch_trip_one_way">单程</string>
+    <string name="watch_trip_round_trip">往返</string>
+    <string name="watch_trip_multi_city">多程 / 开口</string>
+
+    <string name="fare_provider_auto">自动优选</string>
+    <string name="fare_provider_serp_api">SerpApi</string>
+    <string name="fare_provider_search_api">SearchApi.io</string>
+    <string name="fare_provider_travelpayouts">Travelpayouts</string>
+    <string name="fare_provider_custom_http">自定义 HTTP</string>
+    <string name="fare_provider_demo_mock">离线演示源</string>
+    <string name="fare_provider_manual_only">仅手动记录</string>
+
+    <string name="ota_hk_express">香港快运官网</string>
+    <string name="ota_ctrip">携程旅行</string>
+    <string name="ota_fliggy">飞猪旅行</string>
+    <string name="ota_qunar">去哪儿</string>
+    <string name="ota_google_flights">Google Flights</string>
+    <string name="ota_other">其他平台</string>
+
+    <string name="price_drop_hit_target">已达目标价</string>
+    <string name="price_drop_15_pct_avg">低于均价 ≥15%</string>
+    <string name="price_drop_new_low">历史新低</string>
+
+    <string name="tracker_tab_watchlist">航线监控</string>
+    <string name="tracker_tab_calculator">总价计算器</string>
+    <string name="tracker_fab_add_route">添加监控航线</string>
+    <string name="tracker_airport_groups_header">城市所有机场</string>
+    <string name="tracker_airport_group_badge_members">%1$s · 含 %2$s</string>
+
+    <string name="watch_summary_active_count">监控中 %1$d 条航线</string>
+    <string name="watch_summary_total_count">共 %1$d 条（启用 %2$d）</string>
+    <string name="watch_refresh_all">全部查价</string>
+    <string name="watch_refreshing">查价中…</string>
+    <string name="watch_demo_seed">加载演示</string>
+    <string name="watch_demo_clear">清除演示</string>
+    <string name="watch_empty_title">还没有监控任何航线</string>
+    <string name="watch_empty_desc">支持单程、往返、多程开口航线及东京/曼谷全机场组，自动或手动记录价格走势，跌破目标价或创历史新低时第一时间提醒。</string>
+    <string name="watch_empty_add_btn">添加监控航线</string>
+    <string name="watch_empty_demo_btn">加载离线演示数据</string>
+
+    <string name="watch_card_flexible_month">灵活月份 %1$s</string>
+    <string name="watch_card_round_dates">%1$s ~ %2$s</string>
+    <string name="watch_card_date_tbd">日期待定</string>
+    <string name="watch_card_flight_pair">%1$s / %2$s</string>
+    <string name="watch_card_no_price">暂无报价</string>
+    <string name="watch_card_hkd_approx">约 %1$s</string>
+    <string name="watch_card_target_price">目标 %1$s</string>
+    <string name="watch_card_avg_diff">较均价 %1$+.0f%%</string>
+    <string name="watch_card_lowest_ever">历史最低 %1$s</string>
+    <string name="watch_card_last_checked">更新于 %1$s</string>
+    <string name="watch_card_never_checked">尚未查价</string>
+    <string name="watch_card_chart_title">价格走势 (%1$d 条记录)</string>
+    <string name="watch_card_chart_target_legend">目标线 %1$s</string>
+    <string name="watch_card_action_check">立即查价</string>
+    <string name="watch_card_action_record">记一笔</string>
+    <string name="watch_card_action_compare">OTA比价</string>
+    <string name="watch_card_action_calc">算总价</string>
+    <string name="watch_card_enable_cd">启用或暂停航线监控</string>
+    <string name="watch_card_delete_title">删除监控航线？</string>
+    <string name="watch_card_delete_msg">将删除此航线及其所有历史价格快照。</string>
+
+    <string name="watch_sheet_add_title">添加监控航线</string>
+    <string name="watch_sheet_edit_title">编辑监控航线</string>
+    <string name="watch_sheet_trip_type">行程类型</string>
+    <string name="watch_sheet_date_mode_fixed">固定日期</string>
+    <string name="watch_sheet_date_mode_flex">灵活月份</string>
+    <string name="watch_sheet_depart_date">去程日期 (YYYY-MM-DD)</string>
+    <string name="watch_sheet_return_date">回程日期 (YYYY-MM-DD)</string>
+    <string name="watch_sheet_flex_month">出行月份 (YYYY-MM)</string>
+    <string name="watch_sheet_flight_numbers_optional">指定航班号（可选）</string>
+    <string name="watch_sheet_outbound_flight">去程航班号</string>
+    <string name="watch_sheet_return_flight">回程航班号</string>
+    <string name="watch_sheet_flight_placeholder">如 UO624</string>
+    <string name="watch_sheet_legs_header">多程航段（%1$d/4 段）</string>
+    <string name="watch_sheet_leg_title">第 %1$d 程</string>
+    <string name="watch_sheet_add_leg">添加航段</string>
+    <string name="watch_sheet_remove_leg_cd">移除航段</string>
+    <string name="watch_sheet_leg_date">出发日期 (YYYY-MM-DD)</string>
+    <string name="watch_sheet_leg_flight">航班号（可选）</string>
+    <string name="watch_sheet_target_price">目标提醒价格 (%1$s)</string>
+    <string name="watch_sheet_target_currency">目标价币种</string>
+    <string name="watch_sheet_preferred_tier">目标票价档位</string>
+    <string name="watch_sheet_provider">比价数据源</string>
+    <string name="watch_sheet_err_same_airport">出发地与目的地不能相同</string>
+    <string name="watch_sheet_err_target_price">请输入大于 0 的目标价格</string>
+    <string name="watch_sheet_err_date_format">日期格式应为 YYYY-MM-DD</string>
+    <string name="watch_sheet_err_month_format">月份格式应为 YYYY-MM</string>
+    <string name="watch_sheet_err_legs_count">多程至少需要 2 个航段</string>
+
+    <string name="watch_record_title">手动记录报价</string>
+    <string name="watch_record_price_label">观察到的价格 (%1$s)</string>
+    <string name="watch_record_currency">币种</string>
+    <string name="watch_record_platform">比价平台</string>
+    <string name="watch_record_tier">票价档位</string>
+    <string name="watch_record_flight_no">航班号（可选）</string>
+    <string name="watch_record_note">备注（可选）</string>
+    <string name="watch_record_note_placeholder">如 含税价 / 领券后</string>
+    <string name="watch_record_save">保存记录</string>
+
+    <string name="watch_ota_title">多平台比价直达</string>
+    <string name="watch_ota_subtitle">一键跳转各平台核对同航线实时含税价，再回App记一笔</string>
+    <string name="watch_ota_open_btn">前往比价</string>
+
+    <string name="watch_msg_route_saved">监控航线已保存</string>
+    <string name="watch_msg_route_deleted">已删除监控航线</string>
+    <string name="watch_msg_route_enabled">已启用该航线监控</string>
+    <string name="watch_msg_route_paused">已暂停该航线监控</string>
+    <string name="watch_msg_manual_recorded">已记录新报价，价格走势已更新</string>
+    <string name="watch_msg_invalid_price">请输入有效价格</string>
+    <string name="watch_msg_check_success">查价完成 (%1$s)：%2$s</string>
+    <string name="watch_msg_check_alert_suffix"> · 已触发降价提醒</string>
+    <string name="watch_msg_check_failed">查价失败：%1$s</string>
+    <string name="watch_msg_check_quota">查价受限：接口额度已满</string>
+    <string name="watch_msg_batch_done">批量查价完成：成功 %1$d/%2$d，触发提醒 %3$d 条</string>
+    <string name="watch_msg_demo_seeded">已加载离线演示航线与走势数据</string>
+    <string name="watch_msg_demo_cleared">已清除演示航线</string>
+    <string name="watch_msg_loaded_into_calc">已载入总价计算器，可对比四档行李总价</string>
+
+    <!-- v1.3.0 AI Protocol, Offline OCR, WebView Importer, Custom Sources & Notification Listener -->
+    <string name="ai_protocol_gemini">Gemini 原生接口</string>
+    <string name="ai_protocol_openai_compatible">OpenAI 兼容接口</string>
+
+    <string name="ocr_empty_result">未从图片中识别到文字</string>
+    <string name="ocr_lines_extracted">已提取 %1$d 行文字</string>
+    <string name="ocr_failed_generic">离线图片识字失败</string>
+    <string name="ocr_running">识字中…</string>
+    <string name="ocr_from_gallery_btn">相册识字 (OCR)</string>
+
+    <string name="ai_extract_model_tag">AI 模型 %1$s</string>
+    <string name="ai_extract_failed_generic">AI 智能提取失败，请检查配置或网络</string>
+    <string name="ai_extract_running">AI 提取中…</string>
+    <string name="ai_extract_btn">AI 智能提取</string>
+    <string name="ai_include_image_multimodal">附带压缩图片 (多模态识别)</string>
+    <string name="ai_not_configured_hint">提示：可在“设置 → API 密钥保险库”配置 AI Key 启用智能提取</string>
+
+    <string name="trips_web_import_btn">官网导入</string>
+    <string name="trips_web_import_title">香港快运官网行程导入</string>
+    <string name="trips_web_clear_cookies">清除 Cookie</string>
+    <string name="trips_web_cookies_cleared">已清除网页 Cookie</string>
+    <string name="trips_web_extract_btn">提取当前页面航班信息</string>
+    <string name="trips_web_extract_empty">当前页面未检测到可提取的文本</string>
+    <string name="trips_web_tab_booking_lookup">订座查询 (PNR)</string>
+    <string name="trips_web_tab_member_signin">会员登录</string>
+    <string name="trips_web_prefill_header">快速预填查询信息（不自动提交）</string>
+    <string name="trips_web_pnr_label">订座编号</string>
+    <string name="trips_web_lastname_label">姓 (Last)</string>
+    <string name="trips_web_firstname_label">名 (First)</string>
+    <string name="trips_web_prefill_btn">预填网页输入框</string>
+    <string name="trips_web_privacy_banner">安全提示：账号密码仅在香港快运官方页面内输入，UO雷达不会读取或保存您的登录凭据。</string>
+
+    <string name="settings_source_err_name">请输入数据源名称</string>
+    <string name="settings_source_err_url">请输入以 http:// 或 https:// 开头的有效地址</string>
+    <string name="settings_source_added">已添加自定义数据源：%1$s</string>
+    <string name="settings_source_deleted">已删除自定义数据源</string>
+    <string name="settings_sources_add_custom">添加自定义源</string>
+    <string name="settings_source_delete_cd">删除自定义数据源</string>
+    <string name="settings_add_source_title">添加自定义数据源</string>
+    <string name="settings_add_source_name_label">数据源名称</string>
+    <string name="settings_add_source_name_hint">如：快运特价 RSS</string>
+    <string name="settings_add_source_type_label">数据源类型</string>
+    <string name="settings_add_source_url_label">订阅 / Webhook URL</string>
+
+    <string name="settings_notif_listener_title">通知栏静默捕获</string>
+    <string name="settings_notif_listener_subtitle">自动监听系统通知中的香港快运闪促、新航线或航班动态</string>
+    <string name="settings_notif_listener_status_label">系统通知读取权限</string>
+    <string name="settings_notif_listener_granted">已授权</string>
+    <string name="settings_notif_listener_denied">未授权</string>
+    <string name="settings_notif_listener_open_settings">前往开启通知使用权</string>
+    <string name="settings_notif_listener_capture_title">启用通知静默捕获</string>
+    <string name="settings_notif_listener_capture_desc">在后台静默识别相关推送并入库为本地优惠情报</string>
+    <string name="settings_notif_listener_alert_title">闪促 / 关注机场即时提醒</string>
+    <string name="settings_notif_listener_alert_desc">捕获到限时闪促或您关注的目的地机场优惠时发送本地通知</string>
+
+    <string name="settings_ai_protocol_label">AI 接口协议</string>
+    <string name="settings_ai_key_optional_update">API Key（留空则保留现有密钥）</string>
+    <string name="settings_ai_base_url_label">自定义 Base URL（可选）</string>
+    <string name="settings_ai_model_label">自定义模型名称（可选）</string>
 </resources>

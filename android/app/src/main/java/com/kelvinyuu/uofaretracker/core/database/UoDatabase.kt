@@ -3,6 +3,8 @@ package com.kelvinyuu.uofaretracker.core.database
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.kelvinyuu.uofaretracker.core.database.dao.AirportDao
 import com.kelvinyuu.uofaretracker.core.database.dao.BookingDao
 import com.kelvinyuu.uofaretracker.core.database.dao.ExchangeRateDao
@@ -31,7 +33,7 @@ import com.kelvinyuu.uofaretracker.core.database.entity.WatchedRouteEntity
         PassengerAllowanceEntity::class,
         ExchangeRateEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -45,5 +47,17 @@ abstract class UoDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME: String = "uo_fare_tracker.db"
+
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE watched_routes ADD COLUMN tripType TEXT NOT NULL DEFAULT 'ROUND_TRIP'")
+                db.execSQL("ALTER TABLE watched_routes ADD COLUMN outboundFlightNumber TEXT")
+                db.execSQL("ALTER TABLE watched_routes ADD COLUMN returnFlightNumber TEXT")
+                db.execSQL("ALTER TABLE watched_routes ADD COLUMN legsJson TEXT")
+                db.execSQL(
+                    "UPDATE watched_routes SET tripType = CASE WHEN isRoundTrip = 1 THEN 'ROUND_TRIP' ELSE 'ONE_WAY' END",
+                )
+            }
+        }
     }
 }

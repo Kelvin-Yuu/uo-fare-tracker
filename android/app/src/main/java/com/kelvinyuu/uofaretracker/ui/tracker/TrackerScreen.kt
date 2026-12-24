@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoGraph
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -47,6 +49,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +61,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -66,6 +71,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,11 +91,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.AirportEntity
+import com.kelvinyuu.uofaretracker.core.database.entity.WatchedRouteEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
 import com.kelvinyuu.uofaretracker.core.domain.calculator.LccCostBreakdown
 import com.kelvinyuu.uofaretracker.core.domain.calculator.TierCostComparison
+import com.kelvinyuu.uofaretracker.core.domain.model.AirportGroupCatalog
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
+import com.kelvinyuu.uofaretracker.core.domain.model.OtaPlatform
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
+import com.kelvinyuu.uofaretracker.data.repository.WatchedRouteWithSnapshots
 import com.kelvinyuu.uofaretracker.ui.common.currentAppLocale
 import com.kelvinyuu.uofaretracker.ui.common.localizedBaggageWarning
 import com.kelvinyuu.uofaretracker.ui.common.localizedLabel
@@ -116,10 +127,29 @@ fun TrackerRoute(
     viewModel: TrackerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(message.asString(context))
+        }
+    }
 
     TrackerScreen(
         uiState = uiState,
+        snackbarHostState = snackbarHostState,
         onOpenUrl = onOpenUrl,
+        onSelectTab = viewModel::selectTab,
+        onSaveWatchedRoute = viewModel::saveWatchedRoute,
+        onDeleteWatchedRoute = viewModel::deleteWatchedRoute,
+        onSetRouteEnabled = viewModel::setRouteEnabled,
+        onCheckRouteNow = viewModel::checkRouteNow,
+        onCheckAllEnabledRoutes = viewModel::checkAllEnabledRoutes,
+        onRecordManualSnapshot = viewModel::recordManualSnapshot,
+        onSeedDemoRoutes = viewModel::seedDemoRoutes,
+        onClearDemoRoutes = viewModel::clearDemoRoutes,
+        onLoadRouteIntoCalculator = viewModel::loadRouteIntoCalculator,
         onSelectOrigin = viewModel::selectOrigin,
         onSelectDestination = viewModel::selectDestination,
         onSwapRoute = viewModel::swapRoute,
@@ -150,7 +180,18 @@ fun TrackerRoute(
 @Composable
 private fun TrackerScreen(
     uiState: TrackerUiState,
+    snackbarHostState: SnackbarHostState,
     onOpenUrl: (String) -> Unit,
+    onSelectTab: (TrackerTabMode) -> Unit,
+    onSaveWatchedRoute: (WatchedRouteEntity) -> Unit,
+    onDeleteWatchedRoute: (Long) -> Unit,
+    onSetRouteEnabled: (Long, Boolean) -> Unit,
+    onCheckRouteNow: (Long) -> Unit,
+    onCheckAllEnabledRoutes: () -> Unit,
+    onRecordManualSnapshot: (Long, Double, CurrencyCode, OtaPlatform, UoFareTier, String?, String?) -> Unit,
+    onSeedDemoRoutes: () -> Unit,
+    onClearDemoRoutes: () -> Unit,
+    onLoadRouteIntoCalculator: (WatchedRouteWithSnapshots) -> Unit,
     onSelectOrigin: (String) -> Unit,
     onSelectDestination: (String) -> Unit,
     onSwapRoute: () -> Unit,
@@ -176,9 +217,31 @@ private fun TrackerScreen(
     modifier: Modifier = Modifier,
 ) {
     var pickerTarget by remember { mutableStateOf<AirportPickerTarget?>(null) }
+    var showAddEditSheet by remember { mutableStateOf(false) }
+    var editingRoute by remember { mutableStateOf<WatchedRouteEntity?>(null) }
+    var manualRecordRoute by remember { mutableStateOf<WatchedRouteEntity?>(null) }
+    var otaCompareRoute by remember { mutableStateOf<WatchedRouteEntity?>(null) }
 
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        floatingActionButton = {
+            if (uiState.activeTab == TrackerTabMode.WATCHLIST) {
+                FloatingActionButton(
+                    onClick = {
+                        editingRoute = null
+                        showAddEditSheet = true
+                    },
+                    containerColor = UoPurple,
+                    contentColor = Color.White,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.tracker_fab_add_route),
+                    )
+                }
+            }
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -213,74 +276,131 @@ private fun TrackerScreen(
             )
         },
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
         ) {
-            item(key = "hero_result") {
-                LiveResultHeroCard(
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                val tabs = TrackerTabMode.entries
+                tabs.forEachIndexed { index, mode ->
+                    SegmentedButton(
+                        selected = uiState.activeTab == mode,
+                        onClick = { onSelectTab(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (mode == TrackerTabMode.WATCHLIST) {
+                                    R.string.tracker_tab_watchlist
+                                } else {
+                                    R.string.tracker_tab_calculator
+                                },
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            if (uiState.activeTab == TrackerTabMode.WATCHLIST) {
+                RouteWatchTabContent(
                     uiState = uiState,
-                    onOpenOfficial = { onOpenUrl(HK_EXPRESS_OFFICIAL_CN_URL) },
+                    onRefreshAll = onCheckAllEnabledRoutes,
+                    onSeedDemo = onSeedDemoRoutes,
+                    onClearDemo = onClearDemoRoutes,
+                    onAddRoute = {
+                        editingRoute = null
+                        showAddEditSheet = true
+                    },
+                    onEditRoute = { route ->
+                        editingRoute = route
+                        showAddEditSheet = true
+                    },
+                    onDeleteRoute = onDeleteWatchedRoute,
+                    onToggleEnabled = onSetRouteEnabled,
+                    onCheckNow = onCheckRouteNow,
+                    onRecordManual = { route -> manualRecordRoute = route },
+                    onCompareOta = { route -> otaCompareRoute = route },
+                    onCalcTotal = onLoadRouteIntoCalculator,
+                    modifier = Modifier.weight(1f),
                 )
-            }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    item(key = "hero_result") {
+                        LiveResultHeroCard(
+                            uiState = uiState,
+                            onOpenOfficial = { onOpenUrl(HK_EXPRESS_OFFICIAL_CN_URL) },
+                        )
+                    }
 
-            item(key = "route_selector") {
-                RouteAndTripCard(
-                    uiState = uiState,
-                    onPickOrigin = { pickerTarget = AirportPickerTarget.ORIGIN },
-                    onPickDestination = { pickerTarget = AirportPickerTarget.DESTINATION },
-                    onSwapRoute = onSwapRoute,
-                    onSelectQuickDestination = onSelectDestination,
-                    onSetRoundTrip = onSetRoundTrip,
-                )
-            }
+                    item(key = "route_selector") {
+                        RouteAndTripCard(
+                            uiState = uiState,
+                            onPickOrigin = { pickerTarget = AirportPickerTarget.ORIGIN },
+                            onPickDestination = { pickerTarget = AirportPickerTarget.DESTINATION },
+                            onSwapRoute = onSwapRoute,
+                            onSelectQuickDestination = onSelectDestination,
+                            onSetRoundTrip = onSetRoundTrip,
+                        )
+                    }
 
-            item(key = "fare_and_tier") {
-                FareAndTierCard(
-                    uiState = uiState,
-                    onBaseFareChange = onBaseFareChange,
-                    onSelectInputCurrency = onSelectInputCurrency,
-                    onSelectTier = onSelectTier,
-                    onSelectExtraBagKg = onSelectExtraBagKg,
-                    onSetIncludeSeat = onSetIncludeSeat,
-                )
-            }
+                    item(key = "fare_and_tier") {
+                        FareAndTierCard(
+                            uiState = uiState,
+                            onBaseFareChange = onBaseFareChange,
+                            onSelectInputCurrency = onSelectInputCurrency,
+                            onSelectTier = onSelectTier,
+                            onSelectExtraBagKg = onSelectExtraBagKg,
+                            onSetIncludeSeat = onSetIncludeSeat,
+                        )
+                    }
 
-            item(key = "fee_tuner") {
-                ExpandableFeeTunerCard(
-                    uiState = uiState,
-                    onToggleExpanded = onToggleFeeEditor,
-                    onHkDepTaxChange = onHkDepTaxChange,
-                    onHkSecFeeChange = onHkSecFeeChange,
-                    onDestTaxChange = onDestTaxChange,
-                    onExtraBag20Change = onExtraBag20Change,
-                    onExtraBag32Change = onExtraBag32Change,
-                    onSeatFeeChange = onSeatFeeChange,
-                    onLiteUpgradeChange = onLiteUpgradeChange,
-                    onEssentialUpgradeChange = onEssentialUpgradeChange,
-                    onMaxUpgradeChange = onMaxUpgradeChange,
-                    onResetDefaults = onResetFeePresets,
-                )
-            }
+                    item(key = "fee_tuner") {
+                        ExpandableFeeTunerCard(
+                            uiState = uiState,
+                            onToggleExpanded = onToggleFeeEditor,
+                            onHkDepTaxChange = onHkDepTaxChange,
+                            onHkSecFeeChange = onHkSecFeeChange,
+                            onDestTaxChange = onDestTaxChange,
+                            onExtraBag20Change = onExtraBag20Change,
+                            onExtraBag32Change = onExtraBag32Change,
+                            onSeatFeeChange = onSeatFeeChange,
+                            onLiteUpgradeChange = onLiteUpgradeChange,
+                            onEssentialUpgradeChange = onEssentialUpgradeChange,
+                            onMaxUpgradeChange = onMaxUpgradeChange,
+                            onResetDefaults = onResetFeePresets,
+                        )
+                    }
 
-            item(key = "tier_comparison") {
-                FourTierComparisonCard(
-                    breakdown = uiState.breakdown,
-                    primaryCurrency = uiState.primaryCurrency,
-                    effectiveCheckedBagKg = uiState.effectiveCheckedBagKg,
-                    includeSeatSelection = uiState.includeSeatSelection,
-                    rates = uiState.ratesSnapshot.ratesPerHkd,
-                    onApplyComparisonTier = onApplyComparisonTier,
-                )
-            }
+                    item(key = "tier_comparison") {
+                        FourTierComparisonCard(
+                            breakdown = uiState.breakdown,
+                            primaryCurrency = uiState.primaryCurrency,
+                            effectiveCheckedBagKg = uiState.effectiveCheckedBagKg,
+                            includeSeatSelection = uiState.includeSeatSelection,
+                            rates = uiState.ratesSnapshot.ratesPerHkd,
+                            onApplyComparisonTier = onApplyComparisonTier,
+                        )
+                    }
 
-            item(key = "m2_preview") {
-                Milestone2RoadmapCard()
-            }
+                    item(key = "m2_preview") {
+                        Milestone2RoadmapCard()
+                    }
 
-            item(key = "bottom_spacer") {
-                Spacer(modifier = Modifier.height(12.dp))
+                    item(key = "bottom_spacer") {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
             }
         }
     }
@@ -301,6 +421,7 @@ private fun TrackerScreen(
             } else {
                 uiState.destinationIata
             },
+            includeAirportGroups = false,
             onSelect = { iata ->
                 if (activePicker == AirportPickerTarget.ORIGIN) {
                     onSelectOrigin(iata)
@@ -310,6 +431,53 @@ private fun TrackerScreen(
                 pickerTarget = null
             },
             onDismiss = { pickerTarget = null },
+        )
+    }
+
+    if (showAddEditSheet) {
+        AddEditWatchedRouteSheet(
+            initialRoute = editingRoute,
+            airports = uiState.airports,
+            defaultCurrency = uiState.primaryCurrency,
+            onSave = { route ->
+                onSaveWatchedRoute(route)
+                showAddEditSheet = false
+                editingRoute = null
+            },
+            onDismiss = {
+                showAddEditSheet = false
+                editingRoute = null
+            },
+        )
+    }
+
+    val recordRoute = manualRecordRoute
+    if (recordRoute != null) {
+        RecordManualPriceDialog(
+            route = recordRoute,
+            defaultCurrency = uiState.primaryCurrency,
+            onSave = { priceMajor, currency, platform, fareTier, flightNumber, note ->
+                onRecordManualSnapshot(
+                    recordRoute.id,
+                    priceMajor,
+                    currency,
+                    platform,
+                    fareTier,
+                    flightNumber,
+                    note,
+                )
+                manualRecordRoute = null
+            },
+            onDismiss = { manualRecordRoute = null },
+        )
+    }
+
+    val compareRoute = otaCompareRoute
+    if (compareRoute != null) {
+        OtaCompareBottomSheet(
+            route = compareRoute,
+            onOpenUrl = onOpenUrl,
+            onDismiss = { otaCompareRoute = null },
         )
     }
 }
@@ -1624,12 +1792,13 @@ private fun Milestone2RoadmapCard() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AirportPickerBottomSheet(
+internal fun AirportPickerBottomSheet(
     title: String,
     airports: List<AirportEntity>,
     selectedIata: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    includeAirportGroups: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -1645,6 +1814,26 @@ private fun AirportPickerBottomSheet(
             "SEA" to R.string.tracker_region_sea,
             "CN" to R.string.tracker_region_cn,
         )
+    }
+
+    val filteredGroups = remember(includeAirportGroups, searchQuery, selectedRegion) {
+        if (!includeAirportGroups) {
+            emptyList()
+        } else {
+            val query = searchQuery.trim()
+            AirportGroupCatalog.allGroups.filter { group ->
+                val matchesRegion = selectedRegion == "ALL" ||
+                    group.region.equals(selectedRegion, ignoreCase = true)
+                val matchesQuery = query.isEmpty() ||
+                    group.code.contains(query, ignoreCase = true) ||
+                    group.displayBadge.contains(query, ignoreCase = true) ||
+                    group.nameZhHans.contains(query, ignoreCase = true) ||
+                    group.nameZhHant.contains(query, ignoreCase = true) ||
+                    group.nameEn.contains(query, ignoreCase = true) ||
+                    group.memberIatas.any { it.contains(query, ignoreCase = true) }
+                matchesRegion && matchesQuery
+            }
+        }
     }
 
     val filteredAirports = remember(airports, searchQuery, selectedRegion) {
@@ -1716,6 +1905,75 @@ private fun AirportPickerBottomSheet(
                     .heightIn(max = 420.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                if (filteredGroups.isNotEmpty()) {
+                    item(key = "airport_groups_header") {
+                        Text(
+                            text = stringResource(R.string.tracker_airport_groups_header),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
+                    items(filteredGroups, key = { "group_${it.code}" }) { group ->
+                        val isSelected = group.code.equals(selectedIata, ignoreCase = true)
+                        Surface(
+                            onClick = { onSelect(group.code) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = group.displayBadge,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = group.localizedName(),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(
+                                            R.string.tracker_airport_group_badge_members,
+                                            group.nameEn,
+                                            group.memberIatas.joinToString("/"),
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = stringResource(R.string.tracker_selected_cd),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item(key = "airport_groups_divider") {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+
                 items(filteredAirports, key = { it.iata }) { airport ->
                     val isSelected = airport.iata.equals(selectedIata, ignoreCase = true)
                     val noCheckinSuffix = if (!airport.supportsOnlineCheckIn) {

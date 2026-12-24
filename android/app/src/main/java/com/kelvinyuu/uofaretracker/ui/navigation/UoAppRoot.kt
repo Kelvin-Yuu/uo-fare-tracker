@@ -1,5 +1,6 @@
 package com.kelvinyuu.uofaretracker.ui.navigation
 
+import android.net.Uri
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +35,8 @@ fun UoAppRoot(
     onOpenUrl: (String) -> Unit,
     sharedIncomingText: String? = null,
     onConsumeSharedText: () -> Unit = {},
+    sharedIncomingImageUri: Uri? = null,
+    onConsumeSharedImageUri: () -> Unit = {},
     pendingNavRoute: String? = null,
     onConsumeNavRoute: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -42,9 +45,9 @@ fun UoAppRoot(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
 
-    // Switch to Deals tab automatically whenever text is shared from XHS / WeChat / browser.
-    LaunchedEffect(sharedIncomingText) {
-        if (!sharedIncomingText.isNullOrBlank()) {
+    // Switch to Deals tab automatically whenever text or image is shared from XHS / WeChat / browser.
+    LaunchedEffect(sharedIncomingText, sharedIncomingImageUri) {
+        if (!sharedIncomingText.isNullOrBlank() || sharedIncomingImageUri != null) {
             navController.navigateToTab(UoDestination.Deals.route)
         }
     }
@@ -116,6 +119,8 @@ fun UoAppRoot(
                     onOpenUrl = onOpenUrl,
                     sharedIncomingText = sharedIncomingText,
                     onConsumeSharedText = onConsumeSharedText,
+                    sharedIncomingImageUri = sharedIncomingImageUri,
+                    onConsumeSharedImageUri = onConsumeSharedImageUri,
                 )
             }
             composable(route = UoDestination.Tracker.route) {

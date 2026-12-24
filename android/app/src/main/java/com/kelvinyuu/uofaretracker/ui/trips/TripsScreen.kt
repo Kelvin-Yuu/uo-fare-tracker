@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AirplaneTicket
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -29,6 +30,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -70,6 +72,8 @@ fun TripsRoute(
     val context = LocalContext.current
 
     var showAddTripSheet by remember { mutableStateOf(false) }
+    var importedWebText by remember { mutableStateOf<String?>(null) }
+    var showWebImportDialog by remember { mutableStateOf(false) }
     var editingTrip by remember { mutableStateOf<BookingOrderWithDetails?>(null) }
     var showAnalyticsDialog by remember { mutableStateOf(false) }
     var deleteCandidate by remember { mutableStateOf<BookingOrderWithDetails?>(null) }
@@ -86,8 +90,11 @@ fun TripsRoute(
         onSelectTab = viewModel::selectTab,
         onOpenAddTrip = {
             editingTrip = null
+            importedWebText = null
+            viewModel.refreshAiConfigured()
             showAddTripSheet = true
         },
+        onOpenWebImport = { showWebImportDialog = true },
         onOpenAnalytics = { showAnalyticsDialog = true },
         onCopyPnr = { pnr ->
             copyTripTextToClipboard(context, "HK Express PNR", pnr)
@@ -129,21 +136,40 @@ fun TripsRoute(
         modifier = modifier,
     )
 
+    if (showWebImportDialog) {
+        HkExpressWebImportDialog(
+            onDismiss = { showWebImportDialog = false },
+            onExtractedText = { extractedText ->
+                showWebImportDialog = false
+                editingTrip = null
+                importedWebText = extractedText
+                viewModel.refreshAiConfigured()
+                showAddTripSheet = true
+            },
+        )
+    }
+
     if (showAddTripSheet) {
         AddTripSheet(
             editingTrip = editingTrip,
+            initialImportedText = importedWebText,
+            aiConfigured = uiState.aiConfigured,
             airports = uiState.airports,
             airportMap = uiState.airportMap,
             defaultCurrency = uiState.primaryCurrency,
             onParseConfirmationText = viewModel::parseConfirmationText,
+            onRunOfflineOcr = viewModel::runOfflineOcr,
+            onRunAiBookingExtract = viewModel::runAiBookingExtract,
             onDismiss = {
                 showAddTripSheet = false
                 editingTrip = null
+                importedWebText = null
             },
             onSaveTrip = { order, segments, passengers ->
                 viewModel.saveTrip(order, segments, passengers)
                 showAddTripSheet = false
                 editingTrip = null
+                importedWebText = null
             },
         )
     }
@@ -198,6 +224,7 @@ fun TripsScreen(
     snackbarHostState: SnackbarHostState,
     onSelectTab: (TripsTab) -> Unit,
     onOpenAddTrip: () -> Unit,
+    onOpenWebImport: () -> Unit,
     onOpenAnalytics: () -> Unit,
     onCopyPnr: (String) -> Unit,
     onToggleReminder: (BookingOrderWithDetails, Boolean) -> Unit,
@@ -234,6 +261,20 @@ fun TripsScreen(
                     }
                 },
                 actions = {
+                    OutlinedButton(
+                        onClick = onOpenWebImport,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.padding(end = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Language,
+                            contentDescription = stringResource(R.string.trips_web_import_btn),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.trips_web_import_btn), style = MaterialTheme.typography.labelMedium)
+                    }
                     FilledTonalButton(
                         onClick = onOpenAnalytics,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -311,6 +352,7 @@ fun TripsScreen(
                     isUpcomingTab = uiState.selectedTab == TripsTab.UPCOMING,
                     hasHistoryTrips = uiState.allTrips.isNotEmpty(),
                     onAddTrip = onOpenAddTrip,
+                    onOpenWebImport = onOpenWebImport,
                     onSwitchToAll = { onSelectTab(TripsTab.ALL_HISTORY) },
                     modifier = Modifier
                         .fillMaxSize()
@@ -356,6 +398,7 @@ private fun TripsEmptyState(
     isUpcomingTab: Boolean,
     hasHistoryTrips: Boolean,
     onAddTrip: () -> Unit,
+    onOpenWebImport: () -> Unit,
     onSwitchToAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -421,6 +464,20 @@ private fun TripsEmptyState(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.trips_empty_add_btn))
+                }
+
+                OutlinedButton(
+                    onClick = onOpenWebImport,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.trips_web_import_btn))
                 }
 
                 if (isUpcomingTab && hasHistoryTrips) {

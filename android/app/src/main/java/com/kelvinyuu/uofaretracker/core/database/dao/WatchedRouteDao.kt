@@ -74,6 +74,15 @@ interface WatchedRouteDao {
     @Query("SELECT * FROM price_snapshots ORDER BY capturedAtEpochMs DESC")
     suspend fun getAllSnapshots(): List<PriceSnapshotEntity>
 
+    @Query("SELECT * FROM price_snapshots ORDER BY capturedAtEpochMs ASC, id ASC")
+    fun observeAllSnapshots(): Flow<List<PriceSnapshotEntity>>
+
+    @Query("SELECT * FROM price_snapshots WHERE routeId = :routeId ORDER BY capturedAtEpochMs ASC, id ASC")
+    suspend fun getSnapshotsForRoute(routeId: Long): List<PriceSnapshotEntity>
+
+    @Query("DELETE FROM watched_routes WHERE providerPreference = :providerPreference")
+    suspend fun deleteRoutesByProvider(providerPreference: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSnapshot(snapshot: PriceSnapshotEntity): Long
 

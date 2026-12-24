@@ -32,3 +32,9 @@
 
 # Keep Room entities & POJOs
 -keep class com.kelvinyuu.uofaretracker.core.database.** { *; }
+
+# Bundled ML Kit Chinese OCR
+-dontwarn com.google.mlkit.**
+
+# NotificationListenerService bound by system
+-keep class com.kelvinyuu.uofaretracker.service.UoNotificationListenerService { *; }

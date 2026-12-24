@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.kelvinyuu.uofaretracker.core.domain.model.AiProviderProtocol
 import com.kelvinyuu.uofaretracker.core.domain.model.AppLanguage
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -119,6 +120,14 @@ class UserPreferencesStore(
         dataStore.edit { it[KEY_NOTIFICATION_LISTENER_ENABLED] = enabled }
     }
 
+    suspend fun setNotificationListenerAlertEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_NOTIFICATION_LISTENER_ALERT_ENABLED] = enabled }
+    }
+
+    suspend fun setAiProviderProtocol(protocol: AiProviderProtocol) {
+        dataStore.edit { it[KEY_AI_PROVIDER_PROTOCOL] = protocol.name }
+    }
+
     suspend fun setPollIntervalMinutes(minutes: Int) {
         val safeMinutes = minutes.coerceAtLeast(15)
         dataStore.edit { it[KEY_POLL_INTERVAL_MINUTES] = safeMinutes }
@@ -165,6 +174,11 @@ class UserPreferencesStore(
             manualCnyPerHkd = prefs[KEY_MANUAL_CNY_PER_HKD]?.takeIf { it.isFinite() && it > 0.0 },
             manualMopPerHkd = prefs[KEY_MANUAL_MOP_PER_HKD]?.takeIf { it.isFinite() && it > 0.0 },
             notificationListenerEnabled = prefs[KEY_NOTIFICATION_LISTENER_ENABLED] ?: false,
+            notificationListenerAlertEnabled = prefs[KEY_NOTIFICATION_LISTENER_ALERT_ENABLED] ?: true,
+            aiProviderProtocol = AiProviderProtocol.fromNameOrDefault(
+                prefs[KEY_AI_PROVIDER_PROTOCOL],
+                AiProviderProtocol.GEMINI,
+            ),
             pollIntervalMinutes = prefs[KEY_POLL_INTERVAL_MINUTES] ?: 60,
             serpApiMonthlyQuotaLimit = prefs[KEY_SERP_API_QUOTA_LIMIT] ?: 220,
             serpApiUsedCount = prefs[KEY_SERP_API_USED_COUNT] ?: 0,
@@ -182,6 +196,8 @@ class UserPreferencesStore(
         val KEY_MANUAL_CNY_PER_HKD = doublePreferencesKey("manual_cny_per_hkd")
         val KEY_MANUAL_MOP_PER_HKD = doublePreferencesKey("manual_mop_per_hkd")
         val KEY_NOTIFICATION_LISTENER_ENABLED = booleanPreferencesKey("notification_listener_enabled")
+        val KEY_NOTIFICATION_LISTENER_ALERT_ENABLED = booleanPreferencesKey("notification_listener_alert_enabled")
+        val KEY_AI_PROVIDER_PROTOCOL = stringPreferencesKey("ai_provider_protocol")
         val KEY_POLL_INTERVAL_MINUTES = intPreferencesKey("poll_interval_minutes")
         val KEY_SERP_API_QUOTA_LIMIT = intPreferencesKey("serp_api_monthly_quota_limit")
         val KEY_SERP_API_USED_COUNT = intPreferencesKey("serp_api_used_count")

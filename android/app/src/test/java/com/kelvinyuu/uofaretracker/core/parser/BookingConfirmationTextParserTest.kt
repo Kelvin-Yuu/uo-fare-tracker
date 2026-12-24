@@ -87,4 +87,53 @@ class BookingConfirmationTextParserTest {
         val noisy = "HKEXPR FLIGHT RETURN BOOKED TRAVEL TICKET STATUS A9B2C3"
         assertEquals("A9B2C3", parser.extractPnr(noisy))
     }
+
+    @Test
+    fun parseMyBookingWebViewInnerText_extractsMultiLineSegmentsAndPassengers() {
+        val webViewInnerText = """
+            管理预订 Manage My Booking
+            预订参考号：M4P8QW
+            去程 Outbound
+            UO686
+            15 Jul 2026
+            09:20
+            HKG 香港
+            14:15
+            KIX 大阪(关西)
+            回程 Inbound
+            UO687
+            20 Jul 2026
+            15:25
+            KIX 大阪(关西)
+            18:30
+            HKG 香港
+            旅客资料 Passenger Details
+            CHAN TAI MAN (Essential 随心飞 20kg)
+            实付总金额 Total Paid: HK$2,180.00
+        """.trimIndent()
+
+        val draft = parser.parse(webViewInnerText)
+
+        assertEquals("M4P8QW", draft.pnr)
+        assertEquals(2, draft.segments.size)
+
+        assertEquals("UO686", draft.segments[0].flightNumber)
+        assertEquals("HKG", draft.segments[0].originIata)
+        assertEquals("KIX", draft.segments[0].destinationIata)
+        assertEquals("2026-07-15T09:20:00", draft.segments[0].departureDateTimeIso)
+        assertEquals("2026-07-15T14:15:00", draft.segments[0].arrivalDateTimeIso)
+
+        assertEquals("UO687", draft.segments[1].flightNumber)
+        assertEquals("KIX", draft.segments[1].originIata)
+        assertEquals("HKG", draft.segments[1].destinationIata)
+        assertEquals("2026-07-20T15:25:00", draft.segments[1].departureDateTimeIso)
+        assertEquals("2026-07-20T18:30:00", draft.segments[1].arrivalDateTimeIso)
+
+        assertEquals(1, draft.passengers.size)
+        assertEquals("CHAN TAI MAN", draft.passengers[0].name)
+        assertEquals(UoFareTier.ESSENTIAL, draft.passengers[0].fareTier)
+        assertEquals(20, draft.passengers[0].checkedBagKg)
+        assertEquals(2180.0, draft.totalPaidAmount!!, 0.01)
+        assertEquals(CurrencyCode.HKD, draft.currency)
+    }
 }

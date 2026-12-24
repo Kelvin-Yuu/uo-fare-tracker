@@ -1,6 +1,7 @@
 package com.kelvinyuu.uofaretracker.ui.trips
 
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,10 @@ import com.kelvinyuu.uofaretracker.core.database.entity.PassengerAllowanceEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import com.kelvinyuu.uofaretracker.core.domain.model.TripAnalyticsSummary
+import com.kelvinyuu.uofaretracker.core.parser.AiBookingExtractionResult
+import com.kelvinyuu.uofaretracker.core.parser.AiPromoAndBookingParser
+import com.kelvinyuu.uofaretracker.core.parser.OcrExtractionResult
+import com.kelvinyuu.uofaretracker.core.parser.OfflineOcrRecognizer
 import com.kelvinyuu.uofaretracker.core.parser.ParsedBookingDraft
 import com.kelvinyuu.uofaretracker.core.preferences.UserPreferencesStore
 import com.kelvinyuu.uofaretracker.data.repository.AirportRepository
@@ -61,12 +66,14 @@ data class TripsUiState(
         visitedAirports = emptyMap(),
         primaryCurrency = CurrencyCode.CNY,
     ),
+    val aiConfigured: Boolean = false,
 )
 
 private data class TripsAuxState(
     val selectedTab: TripsTab,
     val selectedAnalyticsYear: Int,
     val analyticsSummary: TripAnalyticsSummary,
+    val aiConfigured: Boolean,
 )
 
 private fun currentHktYear(): Int = LocalDate.now(ZoneId.of("Asia/Hong_Kong")).year
@@ -78,10 +85,13 @@ class TripsViewModel @Inject constructor(
     private val airportRepository: AirportRepository,
     private val exchangeRateRepository: ExchangeRateRepository,
     private val userPreferencesStore: UserPreferencesStore,
+    private val offlineOcrRecognizer: OfflineOcrRecognizer,
+    private val aiPromoAndBookingParser: AiPromoAndBookingParser,
 ) : ViewModel() {
 
     private val selectedTabFlow = MutableStateFlow(TripsTab.UPCOMING)
     private val analyticsYearFlow = MutableStateFlow(currentHktYear())
+    private val aiConfiguredFlow = MutableStateFlow(false)
 
     private val _snackbarMessages = MutableSharedFlow<UiText>(extraBufferCapacity = 8)
     val snackbarMessages: SharedFlow<UiText> = _snackbarMessages.asSharedFlow()
@@ -95,11 +105,13 @@ class TripsViewModel @Inject constructor(
         selectedTabFlow,
         analyticsYearFlow,
         analyticsSummaryFlow,
-    ) { tab, year, summary ->
+        aiConfiguredFlow,
+    ) { tab, year, summary, aiConfigured ->
         TripsAuxState(
             selectedTab = tab,
             selectedAnalyticsYear = year,
             analyticsSummary = summary,
+            aiConfigured = aiConfigured,
         )
     }
 
@@ -144,6 +156,7 @@ class TripsViewModel @Inject constructor(
             selectedAnalyticsYear = aux.selectedAnalyticsYear,
             availableAnalyticsYears = availableYears,
             analyticsSummary = aux.analyticsSummary,
+            aiConfigured = aux.aiConfigured,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -155,6 +168,7 @@ class TripsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { airportRepository.ensureSeeded() }
             runCatching { exchangeRateRepository.refreshIfStale() }
+            refreshAiConfigured()
         }
     }
 
@@ -170,6 +184,28 @@ class TripsViewModel @Inject constructor(
 
     fun selectAnalyticsYear(year: Int) {
         analyticsYearFlow.value = year
+    }
+
+    fun refreshAiConfigured() {
+        viewModelScope.launch {
+            aiConfiguredFlow.value = runCatching { aiPromoAndBookingParser.isConfigured() }.getOrDefault(false)
+        }
+    }
+
+    suspend fun runOfflineOcr(uri: Uri): Result<OcrExtractionResult> {
+        return offlineOcrRecognizer.recognizeFromUri(uri)
+    }
+
+    suspend fun runAiBookingExtract(
+        rawText: String,
+        imageUri: Uri? = null,
+        includeImageMultimodal: Boolean = false,
+    ): Result<AiBookingExtractionResult> {
+        return aiPromoAndBookingParser.extractBooking(
+            rawText = rawText,
+            imageUri = imageUri,
+            includeImageMultimodal = includeImageMultimodal,
+        )
     }
 
     fun parseConfirmationText(rawText: String): ParsedBookingDraft {

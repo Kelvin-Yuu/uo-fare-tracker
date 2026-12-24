@@ -172,7 +172,9 @@ class SecureKeyStore internal constructor(
         const val KEY_TRAVELPAYOUTS = "travelpayouts_token"
         const val KEY_AI_API_KEY = "ai_api_key"
         const val KEY_AI_BASE_URL = "ai_base_url"
+        const val KEY_AI_MODEL = "ai_model_name"
         const val KEY_FLIGHT_STATUS_API = "flight_status_api_key"
+        const val KEY_CUSTOM_FARE_ENDPOINT = "custom_fare_endpoint"
 
         /**
          * Creates an isolated in-memory [SecureKeyStore] backed by real JVM AES-256-GCM encryption

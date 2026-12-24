@@ -1,5 +1,8 @@
 package com.kelvinyuu.uofaretracker.ui.trips
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,15 +36,19 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,10 +67,12 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +93,8 @@ import com.kelvinyuu.uofaretracker.core.database.entity.PassengerAllowanceEntity
 import com.kelvinyuu.uofaretracker.core.domain.model.BookingChannel
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
+import com.kelvinyuu.uofaretracker.core.parser.AiBookingExtractionResult
+import com.kelvinyuu.uofaretracker.core.parser.OcrExtractionResult
 import com.kelvinyuu.uofaretracker.core.parser.ParsedBookingDraft
 import com.kelvinyuu.uofaretracker.ui.common.currentAppLocale
 import com.kelvinyuu.uofaretracker.ui.common.localizedBaggageWarning
@@ -100,6 +111,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToLong
+import kotlinx.coroutines.launch
 
 private val FORM_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 private val FORM_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
@@ -146,14 +158,19 @@ private data class ActiveAirportPicker(
 @Composable
 fun AddTripSheet(
     editingTrip: BookingOrderWithDetails?,
+    initialImportedText: String? = null,
+    aiConfigured: Boolean = false,
     airports: List<AirportEntity>,
     airportMap: Map<String, AirportEntity>,
     defaultCurrency: CurrencyCode,
     onParseConfirmationText: (String) -> ParsedBookingDraft,
+    onRunOfflineOcr: suspend (Uri) -> Result<OcrExtractionResult>,
+    onRunAiBookingExtract: suspend (String, Uri?, Boolean) -> Result<AiBookingExtractionResult>,
     onDismiss: () -> Unit,
     onSaveTrip: (BookingOrderEntity, List<FlightSegmentEntity>, List<PassengerAllowanceEntity>) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val hktZone = TripsViewModel.HKT_ZONE
 
@@ -161,8 +178,14 @@ fun AddTripSheet(
     var selectedTabIndex by remember(editingTrip?.order?.id) {
         mutableIntStateOf(if (editingTrip != null) 1 else 0)
     }
-    var rawConfirmationText by remember { mutableStateOf("") }
+    var rawConfirmationText by remember { mutableStateOf(initialImportedText.orEmpty()) }
     var parseBannerText by remember { mutableStateOf<String?>(null) }
+
+    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var includeImageMultimodal by remember { mutableStateOf(false) }
+    var isOcrRunning by remember { mutableStateOf(false) }
+    var isAiRunning by remember { mutableStateOf(false) }
+    var aiOrOcrError by remember { mutableStateOf<String?>(null) }
 
     var nextKeyCounter by remember { mutableIntStateOf(100) }
     fun nextKey(): Int = ++nextKeyCounter
@@ -323,6 +346,43 @@ fun AddTripSheet(
             context.getString(R.string.trips_sheet_parse_failed)
         }
         selectedTabIndex = 1
+    }
+
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null && !isOcrRunning) {
+            selectedImageUri = uri
+            aiOrOcrError = null
+            isOcrRunning = true
+            scope.launch {
+                onRunOfflineOcr(uri)
+                    .onSuccess { ocr ->
+                        if (ocr.fullText.isBlank()) {
+                            aiOrOcrError = context.getString(R.string.ocr_empty_result)
+                        } else {
+                            val merged = if (rawConfirmationText.isBlank()) {
+                                ocr.fullText
+                            } else {
+                                "$rawConfirmationText\n${ocr.fullText}"
+                            }
+                            rawConfirmationText = merged
+                            applyParsedBooking(onParseConfirmationText(merged))
+                        }
+                    }
+                    .onFailure { err ->
+                        aiOrOcrError = err.localizedMessage ?: context.getString(R.string.ocr_failed_generic)
+                    }
+                isOcrRunning = false
+            }
+        }
+    }
+
+    LaunchedEffect(initialImportedText) {
+        if (!initialImportedText.isNullOrBlank()) {
+            rawConfirmationText = initialImportedText
+            applyParsedBooking(onParseConfirmationText(initialImportedText))
+        }
     }
 
     fun validateAndSave() {
@@ -527,6 +587,112 @@ fun AddTripSheet(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.trips_sheet_parse_now))
                         }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { galleryPickerLauncher.launch("image/*") },
+                            enabled = !isOcrRunning && !isAiRunning,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            if (isOcrRunning) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.ImageSearch, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isOcrRunning) R.string.ocr_running else R.string.ocr_from_gallery_btn,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                if (isAiRunning) return@FilledTonalButton
+                                aiOrOcrError = null
+                                isAiRunning = true
+                                scope.launch {
+                                    onRunAiBookingExtract(
+                                        rawConfirmationText,
+                                        selectedImageUri,
+                                        includeImageMultimodal && selectedImageUri != null,
+                                    )
+                                        .onSuccess { result ->
+                                            applyParsedBooking(result.draft)
+                                            parseBannerText = buildString {
+                                                append(parseBannerText.orEmpty())
+                                                append(" · ")
+                                                append(context.getString(R.string.ai_extract_model_tag, result.modelUsed))
+                                            }.trim(' ', '·')
+                                        }
+                                        .onFailure { err ->
+                                            aiOrOcrError = err.localizedMessage
+                                                ?: context.getString(R.string.ai_extract_failed_generic)
+                                        }
+                                    isAiRunning = false
+                                }
+                            },
+                            enabled = aiConfigured && !isAiRunning && !isOcrRunning &&
+                                (rawConfirmationText.isNotBlank() || (includeImageMultimodal && selectedImageUri != null)),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            if (isAiRunning) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.Psychology, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isAiRunning) R.string.ai_extract_running else R.string.ai_extract_btn,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    if (selectedImageUri != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { includeImageMultimodal = !includeImageMultimodal },
+                        ) {
+                            Checkbox(
+                                checked = includeImageMultimodal,
+                                onCheckedChange = { includeImageMultimodal = it },
+                            )
+                            Text(
+                                text = stringResource(R.string.ai_include_image_multimodal),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+
+                    if (!aiConfigured) {
+                        Text(
+                            text = stringResource(R.string.ai_not_configured_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    if (!aiOrOcrError.isNullOrBlank()) {
+                        Text(
+                            text = aiOrOcrError.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
 
                     TextButton(

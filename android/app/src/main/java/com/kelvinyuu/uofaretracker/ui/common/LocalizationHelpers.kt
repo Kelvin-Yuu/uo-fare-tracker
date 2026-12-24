@@ -9,13 +9,20 @@ import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.AirportEntity
 import com.kelvinyuu.uofaretracker.core.database.entity.FeedSourceEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.LccCostLineItem
+import com.kelvinyuu.uofaretracker.core.domain.calculator.PriceDropReason
+import com.kelvinyuu.uofaretracker.core.domain.model.AiProviderProtocol
+import com.kelvinyuu.uofaretracker.core.domain.model.AirportGroup
+import com.kelvinyuu.uofaretracker.core.domain.model.AirportGroupCatalog
 import com.kelvinyuu.uofaretracker.core.domain.model.AppLanguage
 import com.kelvinyuu.uofaretracker.core.domain.model.BookingChannel
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
+import com.kelvinyuu.uofaretracker.core.domain.model.FareProviderOption
 import com.kelvinyuu.uofaretracker.core.domain.model.FeedSourceType
+import com.kelvinyuu.uofaretracker.core.domain.model.OtaPlatform
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoCategory
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoPlatform
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
+import com.kelvinyuu.uofaretracker.core.domain.model.WatchTripType
 import com.kelvinyuu.uofaretracker.ui.settings.ApiKeySlot
 import java.util.Locale
 
@@ -235,3 +242,91 @@ fun LccCostLineItem.localizedLabel(): String {
     val locale = currentAppLocale()
     return if (locale.language.equals("en", ignoreCase = true)) labelEn else labelZh
 }
+
+fun AirportGroup.localizedName(
+    language: AppLanguage = AppLanguage.SYSTEM,
+    locale: Locale = Locale.getDefault(),
+): String {
+    return when (language) {
+        AppLanguage.ZH_HANS -> nameZhHans
+        AppLanguage.ZH_HANT -> nameZhHant
+        AppLanguage.EN -> nameEn
+        AppLanguage.SYSTEM -> {
+            if (locale.language.equals("zh", ignoreCase = true)) {
+                val isTraditional = locale.script.equals("Hant", ignoreCase = true) ||
+                    locale.country.uppercase(Locale.US) in TRADITIONAL_CHINESE_REGIONS
+                if (isTraditional) nameZhHant else nameZhHans
+            } else {
+                nameEn
+            }
+        }
+    }.ifBlank { code }
+}
+
+@Composable
+fun AirportGroup.localizedName(): String = localizedName(AppLanguage.SYSTEM, currentAppLocale())
+
+@Composable
+fun resolveAirportOrGroupLabel(code: String, airports: List<AirportEntity>): String {
+    AirportGroupCatalog.findByCode(code)?.let { return it.localizedName() }
+    airports.firstOrNull { it.iata.equals(code, ignoreCase = true) }?.let { return it.localizedName() }
+    return code
+}
+
+@StringRes
+fun WatchTripType.labelResId(): Int = when (this) {
+    WatchTripType.ONE_WAY -> R.string.watch_trip_one_way
+    WatchTripType.ROUND_TRIP -> R.string.watch_trip_round_trip
+    WatchTripType.MULTI_CITY -> R.string.watch_trip_multi_city
+}
+
+@Composable
+fun WatchTripType.localizedLabel(): String = stringResource(labelResId())
+
+@StringRes
+fun FareProviderOption.labelResId(): Int = when (this) {
+    FareProviderOption.AUTO -> R.string.fare_provider_auto
+    FareProviderOption.SERP_API -> R.string.fare_provider_serp_api
+    FareProviderOption.SEARCH_API -> R.string.fare_provider_search_api
+    FareProviderOption.TRAVELPAYOUTS -> R.string.fare_provider_travelpayouts
+    FareProviderOption.CUSTOM_HTTP -> R.string.fare_provider_custom_http
+    FareProviderOption.DEMO_MOCK -> R.string.fare_provider_demo_mock
+    FareProviderOption.MANUAL_ONLY -> R.string.fare_provider_manual_only
+}
+
+@Composable
+fun FareProviderOption.localizedLabel(): String = stringResource(labelResId())
+
+@StringRes
+fun OtaPlatform.labelResId(): Int = when (this) {
+    OtaPlatform.HK_EXPRESS -> R.string.ota_hk_express
+    OtaPlatform.CTRIP -> R.string.ota_ctrip
+    OtaPlatform.FLIGGY -> R.string.ota_fliggy
+    OtaPlatform.QUNAR -> R.string.ota_qunar
+    OtaPlatform.GOOGLE_FLIGHTS -> R.string.ota_google_flights
+    OtaPlatform.OTHER -> R.string.ota_other
+}
+
+@Composable
+fun OtaPlatform.localizedLabel(): String = stringResource(labelResId())
+
+@StringRes
+fun PriceDropReason.labelResId(): Int = when (this) {
+    PriceDropReason.HIT_TARGET -> R.string.price_drop_hit_target
+    PriceDropReason.DROP_15_PERCENT_VS_AVG -> R.string.price_drop_15_pct_avg
+    PriceDropReason.NEW_HISTORICAL_LOW -> R.string.price_drop_new_low
+}
+
+@Composable
+fun PriceDropReason.localizedLabel(): String = stringResource(labelResId())
+
+@StringRes
+fun AiProviderProtocol.labelResId(): Int = when (this) {
+    AiProviderProtocol.GEMINI -> R.string.ai_protocol_gemini
+    AiProviderProtocol.OPENAI_COMPATIBLE -> R.string.ai_protocol_openai_compatible
+}
+
+@Composable
+fun AiProviderProtocol.localizedLabel(): String = stringResource(labelResId())
+
+fun AiProviderProtocol.localizedLabel(context: Context): String = context.getString(labelResId())

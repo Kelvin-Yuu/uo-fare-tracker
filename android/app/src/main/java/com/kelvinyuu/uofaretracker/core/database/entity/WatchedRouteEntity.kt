@@ -5,6 +5,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
+import com.kelvinyuu.uofaretracker.core.domain.model.WatchTripType
 import kotlinx.serialization.Serializable
 
 /**
@@ -37,6 +38,10 @@ data class WatchedRouteEntity(
     val lowestObservedMinor: Long? = null,
     val lowestObservedCurrency: CurrencyCode? = null,
     val createdAtEpochMs: Long = 0L,
+    val tripType: WatchTripType = WatchTripType.ROUND_TRIP,
+    val outboundFlightNumber: String? = null,
+    val returnFlightNumber: String? = null,
+    val legsJson: String? = null,
 ) {
     val targetPriceMajor: Double
         get() = targetPriceMinor / 100.0

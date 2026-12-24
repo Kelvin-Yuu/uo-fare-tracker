@@ -1,5 +1,6 @@
 package com.kelvinyuu.uofaretracker.ui.deals
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +78,8 @@ fun DealsRoute(
     onOpenUrl: (String) -> Unit,
     sharedIncomingText: String? = null,
     onConsumeSharedText: () -> Unit = {},
+    sharedIncomingImageUri: Uri? = null,
+    onConsumeSharedImageUri: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DealsViewModel = hiltViewModel(),
 ) {
@@ -87,6 +90,7 @@ fun DealsRoute(
 
     var showManualSheet by remember { mutableStateOf(false) }
     var manualInitialText by remember { mutableStateOf<String?>(null) }
+    var manualInitialImageUri by remember { mutableStateOf<Uri?>(null) }
     var alarmTargetDeal by remember { mutableStateOf<PromoDealEntity?>(null) }
 
     LaunchedEffect(viewModel) {
@@ -95,11 +99,16 @@ fun DealsRoute(
         }
     }
 
-    LaunchedEffect(sharedIncomingText) {
-        if (!sharedIncomingText.isNullOrBlank()) {
+    LaunchedEffect(sharedIncomingText, sharedIncomingImageUri) {
+        val hasText = !sharedIncomingText.isNullOrBlank()
+        val hasImage = sharedIncomingImageUri != null
+        if (hasText || hasImage) {
             manualInitialText = sharedIncomingText
+            manualInitialImageUri = sharedIncomingImageUri
+            viewModel.refreshAiConfigured()
             showManualSheet = true
-            onConsumeSharedText()
+            if (hasText) onConsumeSharedText()
+            if (hasImage) onConsumeSharedImageUri()
         }
     }
 
@@ -113,6 +122,8 @@ fun DealsRoute(
         onResetFilters = viewModel::resetFilters,
         onOpenManualSheet = {
             manualInitialText = null
+            manualInitialImageUri = null
+            viewModel.refreshAiConfigured()
             showManualSheet = true
         },
         onToggleBookmark = viewModel::toggleBookmark,
@@ -153,10 +164,16 @@ fun DealsRoute(
     if (showManualSheet) {
         AddManualDealSheet(
             initialSharedText = manualInitialText,
+            initialSharedImageUri = manualInitialImageUri,
+            aiConfigured = uiState.aiConfigured,
             onParseRawText = viewModel::parseSharedTextToPrefill,
+            onRunOfflineOcr = viewModel::runOfflineOcr,
+            onRunAiPromoExtract = viewModel::runAiPromoExtract,
+            onDraftToPrefill = viewModel::draftToPrefill,
             onDismiss = {
                 showManualSheet = false
                 manualInitialText = null
+                manualInitialImageUri = null
             },
             onSave = { title, summary, url, platform, category, minPriceHkdText, minPriceLabel, promoCode, fareTierHint, travelWindowText ->
                 viewModel.addManualDeal(
@@ -173,6 +190,7 @@ fun DealsRoute(
                 )
                 showManualSheet = false
                 manualInitialText = null
+                manualInitialImageUri = null
             },
         )
     }

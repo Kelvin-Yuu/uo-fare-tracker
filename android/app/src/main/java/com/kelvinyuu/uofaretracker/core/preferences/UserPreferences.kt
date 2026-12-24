@@ -1,5 +1,6 @@
 package com.kelvinyuu.uofaretracker.core.preferences
 
+import com.kelvinyuu.uofaretracker.core.domain.model.AiProviderProtocol
 import com.kelvinyuu.uofaretracker.core.domain.model.AppLanguage
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 
@@ -16,6 +17,8 @@ data class UserPreferences(
     val manualCnyPerHkd: Double? = null,
     val manualMopPerHkd: Double? = null,
     val notificationListenerEnabled: Boolean = false,
+    val notificationListenerAlertEnabled: Boolean = true,
+    val aiProviderProtocol: AiProviderProtocol = AiProviderProtocol.GEMINI,
     val pollIntervalMinutes: Int = 60,
     val serpApiMonthlyQuotaLimit: Int = 220,
     val serpApiUsedCount: Int = 0,

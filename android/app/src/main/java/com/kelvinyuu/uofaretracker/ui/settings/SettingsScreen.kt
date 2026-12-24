@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsPaused
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
@@ -100,11 +102,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.FeedSourceEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
+import com.kelvinyuu.uofaretracker.core.domain.model.AiProviderProtocol
 import com.kelvinyuu.uofaretracker.core.domain.model.AppLanguage
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
+import com.kelvinyuu.uofaretracker.core.domain.model.FeedSourceType
+import com.kelvinyuu.uofaretracker.core.parser.AiPromoAndBookingParser
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRateRepository
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRatesSnapshot
 import com.kelvinyuu.uofaretracker.ui.common.UiText
+import com.kelvinyuu.uofaretracker.ui.common.localizedLabel
 import com.kelvinyuu.uofaretracker.ui.common.localizedName
 import com.kelvinyuu.uofaretracker.ui.common.localizedPlaceholder
 import com.kelvinyuu.uofaretracker.ui.common.localizedShortName
@@ -178,8 +184,15 @@ fun SettingsRoute(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         onToggleFeedSource = viewModel::setFeedSourceEnabled,
+        onAddCustomFeedSource = viewModel::addCustomFeedSource,
+        onDeleteCustomFeedSource = viewModel::deleteCustomFeedSource,
         onTestAllSources = viewModel::testAllFeedSources,
         onToggleIncludePartnerOffers = viewModel::setIncludePartnerOffers,
+        onToggleNotificationListener = viewModel::setNotificationListenerEnabled,
+        onToggleNotificationListenerAlert = viewModel::setNotificationListenerAlertEnabled,
+        onOpenNotificationAccessSettings = {
+            openNotificationListenerSettings(context, viewModel::notifyMessage)
+        },
         onSelectPrimaryCurrency = viewModel::setPrimaryCurrency,
         onRefreshRates = viewModel::refreshExchangeRatesNow,
         onSaveManualRates = viewModel::saveManualExchangeRates,
@@ -229,6 +242,7 @@ fun SettingsRoute(
         onConfirmImport = viewModel::confirmImportBackup,
         onDismissImportDialog = viewModel::dismissPendingImport,
         onSaveApiKey = viewModel::saveApiKey,
+        onSaveAiParserConfig = viewModel::saveAiParserConfig,
         onClearApiKey = viewModel::clearApiKey,
         modifier = modifier,
     )
@@ -240,8 +254,13 @@ private fun SettingsScreen(
     uiState: SettingsUiState,
     snackbarHostState: SnackbarHostState,
     onToggleFeedSource: (Long, Boolean) -> Unit,
+    onAddCustomFeedSource: (String, FeedSourceType, String) -> Unit,
+    onDeleteCustomFeedSource: (Long) -> Unit,
     onTestAllSources: () -> Unit,
     onToggleIncludePartnerOffers: (Boolean) -> Unit,
+    onToggleNotificationListener: (Boolean) -> Unit,
+    onToggleNotificationListenerAlert: (Boolean) -> Unit,
+    onOpenNotificationAccessSettings: () -> Unit,
     onSelectPrimaryCurrency: (CurrencyCode) -> Unit,
     onRefreshRates: () -> Unit,
     onSaveManualRates: (String, String) -> Unit,
@@ -258,10 +277,12 @@ private fun SettingsScreen(
     onConfirmImport: (Boolean) -> Unit,
     onDismissImportDialog: () -> Unit,
     onSaveApiKey: (ApiKeySlot, String) -> Unit,
+    onSaveAiParserConfig: (String, AiProviderProtocol, String, String) -> Unit,
     onClearApiKey: (ApiKeySlot) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editingApiKeySlot by remember { mutableStateOf<ApiKeySlot?>(null) }
+    var showAddCustomSourceDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
@@ -298,8 +319,21 @@ private fun SettingsScreen(
                     includePartnerOffers = uiState.preferences.includePartnerOffers,
                     isTestingSources = uiState.isTestingSources,
                     onToggleSource = onToggleFeedSource,
+                    onOpenAddCustomSource = { showAddCustomSourceDialog = true },
+                    onDeleteCustomSource = onDeleteCustomFeedSource,
                     onTestAllSources = onTestAllSources,
                     onToggleIncludePartner = onToggleIncludePartnerOffers,
+                )
+            }
+
+            item(key = "notification_listener") {
+                NotificationListenerCard(
+                    accessGranted = uiState.permissionStatus.notificationAccessGranted,
+                    captureEnabled = uiState.preferences.notificationListenerEnabled,
+                    alertEnabled = uiState.preferences.notificationListenerAlertEnabled,
+                    onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
+                    onToggleCapture = onToggleNotificationListener,
+                    onToggleAlert = onToggleNotificationListenerAlert,
                 )
             }
 
@@ -389,6 +423,16 @@ private fun SettingsScreen(
         )
     }
 
+    if (showAddCustomSourceDialog) {
+        AddCustomSourceDialog(
+            onDismiss = { showAddCustomSourceDialog = false },
+            onAdd = { name, type, url ->
+                onAddCustomFeedSource(name, type, url)
+                showAddCustomSourceDialog = false
+            },
+        )
+    }
+
     val activeSlot = editingApiKeySlot
     if (activeSlot != null) {
         val currentStatus = uiState.apiKeyStatuses.firstOrNull { it.slot == activeSlot }
@@ -396,8 +440,15 @@ private fun SettingsScreen(
             slot = activeSlot,
             isCurrentlyConfigured = currentStatus?.isConfigured == true,
             maskedHint = currentStatus?.maskedHint,
+            currentAiProtocol = uiState.preferences.aiProviderProtocol,
+            currentAiBaseUrl = uiState.aiBaseUrl,
+            currentAiModel = uiState.aiModel,
             onSave = { value ->
                 onSaveApiKey(activeSlot, value)
+                editingApiKeySlot = null
+            },
+            onSaveAiConfig = { apiKey, protocol, baseUrl, model ->
+                onSaveAiParserConfig(apiKey, protocol, baseUrl, model)
                 editingApiKeySlot = null
             },
             onClear = {
@@ -457,6 +508,8 @@ private fun FeedSourcesHealthCard(
     includePartnerOffers: Boolean,
     isTestingSources: Boolean,
     onToggleSource: (Long, Boolean) -> Unit,
+    onOpenAddCustomSource: () -> Unit,
+    onDeleteCustomSource: (Long) -> Unit,
     onTestAllSources: () -> Unit,
     onToggleIncludePartner: (Boolean) -> Unit,
 ) {
@@ -486,35 +539,66 @@ private fun FeedSourcesHealthCard(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     sources.forEach { source ->
+                        val isCustom = source.type == FeedSourceType.RSS ||
+                            source.type == FeedSourceType.WEBHOOK
                         FeedSourceRow(
                             source = source,
+                            isCustomSource = isCustom,
                             onToggle = { enabled -> onToggleSource(source.id, enabled) },
+                            onDelete = { onDeleteCustomSource(source.id) },
                         )
                     }
                 }
             }
 
-            FilledTonalButton(
-                onClick = onTestAllSources,
-                enabled = !isTestingSources,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (isTestingSources) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.settings_sources_testing))
-                } else {
+                OutlinedButton(
+                    onClick = onOpenAddCustomSource,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = Icons.Filled.Add,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.settings_sources_test_all))
+                    Text(
+                        text = stringResource(R.string.settings_sources_add_custom),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = onTestAllSources,
+                    enabled = !isTestingSources,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (isTestingSources) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.settings_sources_testing))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.settings_sources_test_all),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -549,7 +633,9 @@ private fun FeedSourcesHealthCard(
 @Composable
 private fun FeedSourceRow(
     source: FeedSourceEntity,
+    isCustomSource: Boolean,
     onToggle: (Boolean) -> Unit,
+    onDelete: () -> Unit,
 ) {
     val (statusLabel, statusBg, statusFg) = when {
         !source.enabled -> Triple(
@@ -644,10 +730,197 @@ private fun FeedSourceRow(
             }
 
             Spacer(modifier = Modifier.width(8.dp))
-            Switch(
-                checked = source.enabled,
-                onCheckedChange = onToggle,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isCustomSource) {
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = stringResource(R.string.settings_source_delete_cd),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Switch(
+                    checked = source.enabled,
+                    onCheckedChange = onToggle,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddCustomSourceDialog(
+    onDismiss: () -> Unit,
+    onAdd: (name: String, type: FeedSourceType, url: String) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var url by rememberSaveable { mutableStateOf("") }
+    var selectedType by rememberSaveable { mutableStateOf(FeedSourceType.RSS) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_add_source_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.settings_add_source_name_label)) },
+                    placeholder = { Text(stringResource(R.string.settings_add_source_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Text(
+                    text = stringResource(R.string.settings_add_source_type_label),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(FeedSourceType.RSS, FeedSourceType.WEBHOOK).forEach { type ->
+                        FilterChip(
+                            selected = selectedType == type,
+                            onClick = { selectedType = type },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        if (type == FeedSourceType.RSS) {
+                                            R.string.feed_source_rss
+                                        } else {
+                                            R.string.feed_source_webhook
+                                        },
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(stringResource(R.string.settings_add_source_url_label)) },
+                    placeholder = { Text("https://...") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onAdd(name, selectedType, url) },
+                enabled = name.isNotBlank() && url.isNotBlank(),
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun NotificationListenerCard(
+    accessGranted: Boolean,
+    captureEnabled: Boolean,
+    alertEnabled: Boolean,
+    onOpenNotificationAccessSettings: () -> Unit,
+    onToggleCapture: (Boolean) -> Unit,
+    onToggleAlert: (Boolean) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SettingsSectionHeader(
+                icon = Icons.Filled.NotificationsPaused,
+                title = stringResource(R.string.settings_notif_listener_title),
+                subtitle = stringResource(R.string.settings_notif_listener_subtitle),
             )
+
+            PermissionStatusRow(
+                label = stringResource(R.string.settings_notif_listener_status_label),
+                granted = accessGranted,
+                grantedText = stringResource(R.string.settings_notif_listener_granted),
+                deniedText = stringResource(R.string.settings_notif_listener_denied),
+            )
+
+            FilledTonalButton(
+                onClick = onOpenNotificationAccessSettings,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.NotificationsActive,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_notif_listener_open_settings))
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_notif_listener_capture_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_notif_listener_capture_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = captureEnabled,
+                    onCheckedChange = onToggleCapture,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_notif_listener_alert_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_notif_listener_alert_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = alertEnabled,
+                    onCheckedChange = onToggleAlert,
+                )
+            }
         }
     }
 }
@@ -1467,17 +1740,37 @@ private fun SecureApiKeyVaultCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ApiKeyEditDialog(
     slot: ApiKeySlot,
     isCurrentlyConfigured: Boolean,
     maskedHint: String?,
+    currentAiProtocol: AiProviderProtocol,
+    currentAiBaseUrl: String,
+    currentAiModel: String,
     onSave: (String) -> Unit,
+    onSaveAiConfig: (String, AiProviderProtocol, String, String) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var inputText by rememberSaveable(slot) { mutableStateOf("") }
     var showPlainText by rememberSaveable(slot) { mutableStateOf(false) }
+    var selectedProtocol by rememberSaveable(slot) { mutableStateOf(currentAiProtocol) }
+    var baseUrlInput by rememberSaveable(slot) { mutableStateOf(currentAiBaseUrl) }
+    var modelInput by rememberSaveable(slot) { mutableStateOf(currentAiModel) }
+
+    val isAiSlot = slot == ApiKeySlot.AI_PARSER
+    val defaultBaseUrlHint = if (selectedProtocol == AiProviderProtocol.GEMINI) {
+        AiPromoAndBookingParser.DEFAULT_GEMINI_BASE_URL
+    } else {
+        AiPromoAndBookingParser.DEFAULT_OPENAI_BASE_URL
+    }
+    val defaultModelHint = if (selectedProtocol == AiProviderProtocol.GEMINI) {
+        AiPromoAndBookingParser.DEFAULT_GEMINI_MODEL
+    } else {
+        AiPromoAndBookingParser.DEFAULT_OPENAI_MODEL
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1496,10 +1789,36 @@ private fun ApiKeyEditDialog(
                         color = UoDealTeal,
                     )
                 }
+                if (isAiSlot) {
+                    Text(
+                        text = stringResource(R.string.settings_ai_protocol_label),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        AiProviderProtocol.entries.forEach { protocol ->
+                            FilterChip(
+                                selected = selectedProtocol == protocol,
+                                onClick = { selectedProtocol = protocol },
+                                label = { Text(protocol.localizedLabel()) },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = { inputText = it },
-                    label = { Text("API Key / Token") },
+                    label = {
+                        Text(
+                            if (isAiSlot && isCurrentlyConfigured) {
+                                stringResource(R.string.settings_ai_key_optional_update)
+                            } else {
+                                "API Key / Token"
+                            },
+                        )
+                    },
                     placeholder = { Text(slot.localizedPlaceholder()) },
                     singleLine = true,
                     visualTransformation = if (showPlainText) {
@@ -1527,12 +1846,37 @@ private fun ApiKeyEditDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (isAiSlot) {
+                    OutlinedTextField(
+                        value = baseUrlInput,
+                        onValueChange = { baseUrlInput = it },
+                        label = { Text(stringResource(R.string.settings_ai_base_url_label)) },
+                        placeholder = { Text(defaultBaseUrlHint) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = modelInput,
+                        onValueChange = { modelInput = it },
+                        label = { Text(stringResource(R.string.settings_ai_model_label)) },
+                        placeholder = { Text(defaultModelHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(inputText) },
-                enabled = inputText.isNotBlank(),
+                onClick = {
+                    if (isAiSlot) {
+                        onSaveAiConfig(inputText, selectedProtocol, baseUrlInput, modelInput)
+                    } else {
+                        onSave(inputText)
+                    }
+                },
+                enabled = inputText.isNotBlank() || (isAiSlot && isCurrentlyConfigured),
             ) {
                 Text(stringResource(R.string.settings_apikey_save_btn))
             }
@@ -1635,6 +1979,18 @@ private fun openAppNotificationSettings(
     val candidates = listOf(
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        buildAppDetailsIntent(context),
+    )
+    launchFirstWorkingIntent(context, candidates, UiText.StringResource(R.string.settings_err_open_notif), onError)
+}
+
+private fun openNotificationListenerSettings(
+    context: Context,
+    onError: (UiText) -> Unit,
+) {
+    val candidates = listOf(
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         buildAppDetailsIntent(context),
     )

@@ -602,4 +602,183 @@
     <string name="apikey_ai_title">AI Poster Parser Key (Optional)</string>
     <string name="apikey_ai_subtitle">Gemini / OpenAI compatible key for XHS/WeChat promo posters</string>
     <string name="apikey_ai_placeholder">Enter Gemini or OpenAI compatible API Key</string>
+
+    <!-- v1.2.0 Route Watch & Multi-Airport & OTA Compare -->
+    <string name="watch_trip_one_way">One-way</string>
+    <string name="watch_trip_round_trip">Round-trip</string>
+    <string name="watch_trip_multi_city">Multi-city</string>
+
+    <string name="fare_provider_auto">Auto</string>
+    <string name="fare_provider_serp_api">SerpApi</string>
+    <string name="fare_provider_search_api">SearchApi.io</string>
+    <string name="fare_provider_travelpayouts">Travelpayouts</string>
+    <string name="fare_provider_custom_http">Custom HTTP</string>
+    <string name="fare_provider_demo_mock">Offline Demo</string>
+    <string name="fare_provider_manual_only">Manual Only</string>
+
+    <string name="ota_hk_express">HK Express</string>
+    <string name="ota_ctrip">Trip.com / Ctrip</string>
+    <string name="ota_fliggy">Fliggy</string>
+    <string name="ota_qunar">Qunar</string>
+    <string name="ota_google_flights">Google Flights</string>
+    <string name="ota_other">Other</string>
+
+    <string name="price_drop_hit_target">Hit Target</string>
+    <string name="price_drop_15_pct_avg">≥15% Below Avg</string>
+    <string name="price_drop_new_low">All-Time Low</string>
+
+    <string name="tracker_tab_watchlist">Route Watch</string>
+    <string name="tracker_tab_calculator">Cost Calculator</string>
+    <string name="tracker_fab_add_route">Add Watched Route</string>
+    <string name="tracker_airport_groups_header">All Airports</string>
+    <string name="tracker_airport_group_badge_members">%1$s · incl. %2$s</string>
+
+    <string name="watch_summary_active_count">Watching %1$d route(s)</string>
+    <string name="watch_summary_total_count">%1$d total (%2$d active)</string>
+    <string name="watch_refresh_all">Refresh All</string>
+    <string name="watch_refreshing">Checking…</string>
+    <string name="watch_demo_seed">Seed Demo</string>
+    <string name="watch_demo_clear">Clear Demo</string>
+    <string name="watch_empty_title">No watched routes yet</string>
+    <string name="watch_empty_desc">Track one-way, round-trip, or multi-city open-jaw routes (including Tokyo/Bangkok all-airport groups), chart price trends, and get alerts on target hits or new lows.</string>
+    <string name="watch_empty_add_btn">Add Watched Route</string>
+    <string name="watch_empty_demo_btn">Load Offline Demo</string>
+
+    <string name="watch_card_flexible_month">Flexible %1$s</string>
+    <string name="watch_card_round_dates">%1$s – %2$s</string>
+    <string name="watch_card_date_tbd">Date TBD</string>
+    <string name="watch_card_flight_pair">%1$s / %2$s</string>
+    <string name="watch_card_no_price">No price yet</string>
+    <string name="watch_card_hkd_approx">≈ %1$s</string>
+    <string name="watch_card_target_price">Target %1$s</string>
+    <string name="watch_card_avg_diff">%1$+.0f%% vs avg</string>
+    <string name="watch_card_lowest_ever">Lowest %1$s</string>
+    <string name="watch_card_last_checked">Updated %1$s</string>
+    <string name="watch_card_never_checked">Not checked yet</string>
+    <string name="watch_card_chart_title">Price Trend (%1$d pts)</string>
+    <string name="watch_card_chart_target_legend">Target %1$s</string>
+    <string name="watch_card_action_check">Check Now</string>
+    <string name="watch_card_action_record">Record Price</string>
+    <string name="watch_card_action_compare">Compare OTA</string>
+    <string name="watch_card_action_calc">Calc Total</string>
+    <string name="watch_card_enable_cd">Toggle route monitoring</string>
+    <string name="watch_card_delete_title">Delete watched route?</string>
+    <string name="watch_card_delete_msg">This will delete the route and all its historical price snapshots.</string>
+
+    <string name="watch_sheet_add_title">Add Watched Route</string>
+    <string name="watch_sheet_edit_title">Edit Watched Route</string>
+    <string name="watch_sheet_trip_type">Trip Type</string>
+    <string name="watch_sheet_date_mode_fixed">Fixed Dates</string>
+    <string name="watch_sheet_date_mode_flex">Flexible Month</string>
+    <string name="watch_sheet_depart_date">Depart Date (YYYY-MM-DD)</string>
+    <string name="watch_sheet_return_date">Return Date (YYYY-MM-DD)</string>
+    <string name="watch_sheet_flex_month">Travel Month (YYYY-MM)</string>
+    <string name="watch_sheet_flight_numbers_optional">Flight Numbers (Optional)</string>
+    <string name="watch_sheet_outbound_flight">Outbound Flight</string>
+    <string name="watch_sheet_return_flight">Return Flight</string>
+    <string name="watch_sheet_flight_placeholder">e.g. UO624</string>
+    <string name="watch_sheet_legs_header">Multi-City Legs (%1$d/4)</string>
+    <string name="watch_sheet_leg_title">Leg %1$d</string>
+    <string name="watch_sheet_add_leg">Add Leg</string>
+    <string name="watch_sheet_remove_leg_cd">Remove leg</string>
+    <string name="watch_sheet_leg_date">Date (YYYY-MM-DD)</string>
+    <string name="watch_sheet_leg_flight">Flight # (Optional)</string>
+    <string name="watch_sheet_target_price">Target Alert Price (%1$s)</string>
+    <string name="watch_sheet_target_currency">Target Currency</string>
+    <string name="watch_sheet_preferred_tier">Preferred Fare Tier</string>
+    <string name="watch_sheet_provider">Price Data Provider</string>
+    <string name="watch_sheet_err_same_airport">Origin and destination cannot be the same</string>
+    <string name="watch_sheet_err_target_price">Enter a target price greater than 0</string>
+    <string name="watch_sheet_err_date_format">Date must be YYYY-MM-DD</string>
+    <string name="watch_sheet_err_month_format">Month must be YYYY-MM</string>
+    <string name="watch_sheet_err_legs_count">Multi-city requires at least 2 legs</string>
+
+    <string name="watch_record_title">Record Observed Price</string>
+    <string name="watch_record_price_label">Observed Price (%1$s)</string>
+    <string name="watch_record_currency">Currency</string>
+    <string name="watch_record_platform">Platform</string>
+    <string name="watch_record_tier">Fare Tier</string>
+    <string name="watch_record_flight_no">Flight # (Optional)</string>
+    <string name="watch_record_note">Note (Optional)</string>
+    <string name="watch_record_note_placeholder">e.g. Tax incl. / with coupon</string>
+    <string name="watch_record_save">Save Price</string>
+
+    <string name="watch_ota_title">Compare Prices on OTAs</string>
+    <string name="watch_ota_subtitle">Open each platform to verify live fares, then record the price here.</string>
+    <string name="watch_ota_open_btn">Open</string>
+
+    <string name="watch_msg_route_saved">Watched route saved</string>
+    <string name="watch_msg_route_deleted">Watched route deleted</string>
+    <string name="watch_msg_route_enabled">Route monitoring enabled</string>
+    <string name="watch_msg_route_paused">Route monitoring paused</string>
+    <string name="watch_msg_manual_recorded">Price recorded and trend updated</string>
+    <string name="watch_msg_invalid_price">Please enter a valid price</string>
+    <string name="watch_msg_check_success">Checked (%1$s): %2$s</string>
+    <string name="watch_msg_check_alert_suffix"> · Alert triggered</string>
+    <string name="watch_msg_check_failed">Check failed: %1$s</string>
+    <string name="watch_msg_check_quota">Rate/quota limited by provider</string>
+    <string name="watch_msg_batch_done">Batch check: %1$d/%2$d succeeded, %3$d alert(s)</string>
+    <string name="watch_msg_demo_seeded">Offline demo routes loaded</string>
+    <string name="watch_msg_demo_cleared">Demo routes cleared</string>
+    <string name="watch_msg_loaded_into_calc">Loaded into Cost Calculator</string>
+
+    <!-- v1.3.0 AI Protocol, Offline OCR, WebView Importer, Custom Sources & Notification Listener -->
+    <string name="ai_protocol_gemini">Gemini Native</string>
+    <string name="ai_protocol_openai_compatible">OpenAI-Compatible</string>
+
+    <string name="ocr_empty_result">No text detected in the image</string>
+    <string name="ocr_lines_extracted">Extracted %1$d lines</string>
+    <string name="ocr_failed_generic">Offline OCR failed</string>
+    <string name="ocr_running">Scanning…</string>
+    <string name="ocr_from_gallery_btn">Offline OCR from Gallery</string>
+
+    <string name="ai_extract_model_tag">AI: %1$s</string>
+    <string name="ai_extract_failed_generic">AI extraction failed; check config or network</string>
+    <string name="ai_extract_running">Extracting…</string>
+    <string name="ai_extract_btn">AI Smart Extract</string>
+    <string name="ai_include_image_multimodal">Include compressed image (Multimodal)</string>
+    <string name="ai_not_configured_hint">Tip: Configure an AI Key in Settings → API Key Vault to enable AI extraction.</string>
+
+    <string name="trips_web_import_btn">Official Web Import</string>
+    <string name="trips_web_import_title">HK Express Official Web Import</string>
+    <string name="trips_web_clear_cookies">Clear Cookies</string>
+    <string name="trips_web_cookies_cleared">WebView cookies cleared</string>
+    <string name="trips_web_extract_btn">Extract Current Page Flights</string>
+    <string name="trips_web_extract_empty">No readable text found on the current page</string>
+    <string name="trips_web_tab_booking_lookup">Booking Lookup</string>
+    <string name="trips_web_tab_member_signin">Member Sign-in</string>
+    <string name="trips_web_prefill_header">Quick Prefill (Never auto-submits)</string>
+    <string name="trips_web_pnr_label">PNR</string>
+    <string name="trips_web_lastname_label">Last Name</string>
+    <string name="trips_web_firstname_label">First Name</string>
+    <string name="trips_web_prefill_btn">Prefill Web Inputs</string>
+    <string name="trips_web_privacy_banner">Privacy: Credentials are entered only on the official HK Express page and are never stored by UO Radar.</string>
+
+    <string name="settings_source_err_name">Please enter a source name</string>
+    <string name="settings_source_err_url">Please enter a valid http:// or https:// URL</string>
+    <string name="settings_source_added">Custom source added: %1$s</string>
+    <string name="settings_source_deleted">Custom source deleted</string>
+    <string name="settings_sources_add_custom">Add Custom Source</string>
+    <string name="settings_source_delete_cd">Delete custom source</string>
+    <string name="settings_add_source_title">Add Custom Feed Source</string>
+    <string name="settings_add_source_name_label">Source Name</string>
+    <string name="settings_add_source_name_hint">e.g. UO Deals RSS</string>
+    <string name="settings_add_source_type_label">Source Type</string>
+    <string name="settings_add_source_url_label">Feed / Webhook URL</string>
+
+    <string name="settings_notif_listener_title">Notification Listener</string>
+    <string name="settings_notif_listener_subtitle">Silently capture HK Express flash sales, new routes, or flight updates from system notifications</string>
+    <string name="settings_notif_listener_status_label">Notification Access</string>
+    <string name="settings_notif_listener_granted">Granted</string>
+    <string name="settings_notif_listener_denied">Not Granted</string>
+    <string name="settings_notif_listener_open_settings">Open Notification Access Settings</string>
+    <string name="settings_notif_listener_capture_title">Enable Silent Notification Capture</string>
+    <string name="settings_notif_listener_capture_desc">Silently parse matching notifications in the background and save them to Deals</string>
+    <string name="settings_notif_listener_alert_title">Send Alert on Flash Sale / Watched Airport</string>
+    <string name="settings_notif_listener_alert_desc">Notify immediately when a captured notification matches a flash sale or watched airport</string>
+
+    <string name="settings_ai_protocol_label">AI Provider Protocol</string>
+    <string name="settings_ai_key_optional_update">API Key (leave blank to keep current)</string>
+    <string name="settings_ai_base_url_label">Base URL (Optional)</string>
+    <string name="settings_ai_model_label">Model Name (Optional)</string>
 </resources>

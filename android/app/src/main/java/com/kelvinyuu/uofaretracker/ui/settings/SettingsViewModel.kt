@@ -16,8 +16,11 @@ import androidx.work.WorkManager
 import com.kelvinyuu.uofaretracker.R
 import com.kelvinyuu.uofaretracker.core.database.entity.FeedSourceEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
+import com.kelvinyuu.uofaretracker.core.domain.model.AiProviderProtocol
 import com.kelvinyuu.uofaretracker.core.domain.model.AppLanguage
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
+import com.kelvinyuu.uofaretracker.core.domain.model.FeedSourceType
+import com.kelvinyuu.uofaretracker.core.domain.model.PromoPlatform
 import com.kelvinyuu.uofaretracker.core.notification.ExactAlarmScheduler
 import com.kelvinyuu.uofaretracker.core.parser.BackupImportResult
 import com.kelvinyuu.uofaretracker.core.preferences.SecureKeyStore
@@ -97,6 +100,7 @@ data class SystemPermissionStatus(
     val exactAlarmsAllowed: Boolean = true,
     val ignoringBatteryOptimizations: Boolean = false,
     val isXiaomiDevice: Boolean = false,
+    val notificationAccessGranted: Boolean = false,
 )
 
 private data class SettingsLocalState(
@@ -105,6 +109,8 @@ private data class SettingsLocalState(
     val isBackupBusy: Boolean = false,
     val permissionStatus: SystemPermissionStatus = SystemPermissionStatus(),
     val apiKeyStatuses: List<ApiKeyStatus> = emptyList(),
+    val aiBaseUrl: String = "",
+    val aiModel: String = "",
     val pendingImportJson: String? = null,
 )
 
@@ -122,6 +128,8 @@ data class SettingsUiState(
     val isBackupBusy: Boolean = false,
     val permissionStatus: SystemPermissionStatus = SystemPermissionStatus(),
     val apiKeyStatuses: List<ApiKeyStatus> = emptyList(),
+    val aiBaseUrl: String = "",
+    val aiModel: String = "",
     val hasPendingImportConfirmation: Boolean = false,
 )
 
@@ -161,6 +169,8 @@ class SettingsViewModel @Inject constructor(
             isBackupBusy = local.isBackupBusy,
             permissionStatus = local.permissionStatus,
             apiKeyStatuses = local.apiKeyStatuses,
+            aiBaseUrl = local.aiBaseUrl,
+            aiModel = local.aiModel,
             hasPendingImportConfirmation = local.pendingImportJson != null,
         )
     }.stateIn(
@@ -174,8 +184,20 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val statuses = withContext(Dispatchers.IO) { readApiKeyStatuses() }
-            localStateFlow.update { it.copy(apiKeyStatuses = statuses) }
+            val (statuses, baseUrl, model) = withContext(Dispatchers.IO) {
+                Triple(
+                    readApiKeyStatuses(),
+                    runCatching { secureKeyStore.getSecret(SecureKeyStore.KEY_AI_BASE_URL) }.getOrNull().orEmpty(),
+                    runCatching { secureKeyStore.getSecret(SecureKeyStore.KEY_AI_MODEL) }.getOrNull().orEmpty(),
+                )
+            }
+            localStateFlow.update {
+                it.copy(
+                    apiKeyStatuses = statuses,
+                    aiBaseUrl = baseUrl,
+                    aiModel = model,
+                )
+            }
         }
     }
 
@@ -186,6 +208,53 @@ class SettingsViewModel @Inject constructor(
     fun setFeedSourceEnabled(sourceId: Long, enabled: Boolean) {
         viewModelScope.launch {
             promoRepository.setFeedSourceEnabled(sourceId, enabled)
+        }
+    }
+
+    fun addCustomFeedSource(
+        name: String,
+        type: FeedSourceType,
+        url: String,
+    ) {
+        val trimmedName = name.trim()
+        val trimmedUrl = url.trim()
+        if (trimmedName.isEmpty()) {
+            messageChannel.trySend(UiText.StringResource(R.string.settings_source_err_name))
+            return
+        }
+        if (!trimmedUrl.startsWith("http://", ignoreCase = true) &&
+            !trimmedUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            messageChannel.trySend(UiText.StringResource(R.string.settings_source_err_url))
+            return
+        }
+        viewModelScope.launch {
+            promoRepository.addCustomFeedSource(
+                name = trimmedName,
+                type = type,
+                platform = PromoPlatform.COMMUNITY_RSS,
+                url = trimmedUrl,
+            )
+            messageChannel.trySend(UiText.StringResource(R.string.settings_source_added, trimmedName))
+        }
+    }
+
+    fun deleteCustomFeedSource(sourceId: Long) {
+        viewModelScope.launch {
+            promoRepository.deleteFeedSource(sourceId)
+            messageChannel.trySend(UiText.StringResource(R.string.settings_source_deleted))
+        }
+    }
+
+    fun setNotificationListenerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesStore.setNotificationListenerEnabled(enabled)
+        }
+    }
+
+    fun setNotificationListenerAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesStore.setNotificationListenerAlertEnabled(enabled)
         }
     }
 
@@ -452,12 +521,64 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun saveAiParserConfig(
+        apiKey: String,
+        protocol: AiProviderProtocol,
+        baseUrl: String,
+        model: String,
+    ) {
+        val trimmedKey = apiKey.trim()
+        val trimmedBaseUrl = baseUrl.trim()
+        val trimmedModel = model.trim()
+        viewModelScope.launch {
+            userPreferencesStore.setAiProviderProtocol(protocol)
+            withContext(Dispatchers.IO) {
+                if (trimmedKey.isNotEmpty()) {
+                    secureKeyStore.putSecret(SecureKeyStore.KEY_AI_API_KEY, trimmedKey)
+                }
+                if (trimmedBaseUrl.isNotEmpty()) {
+                    secureKeyStore.putSecret(SecureKeyStore.KEY_AI_BASE_URL, trimmedBaseUrl)
+                } else {
+                    secureKeyStore.removeSecret(SecureKeyStore.KEY_AI_BASE_URL)
+                }
+                if (trimmedModel.isNotEmpty()) {
+                    secureKeyStore.putSecret(SecureKeyStore.KEY_AI_MODEL, trimmedModel)
+                } else {
+                    secureKeyStore.removeSecret(SecureKeyStore.KEY_AI_MODEL)
+                }
+            }
+            localStateFlow.update {
+                it.copy(
+                    apiKeyStatuses = readApiKeyStatuses(),
+                    aiBaseUrl = trimmedBaseUrl,
+                    aiModel = trimmedModel,
+                )
+            }
+            messageChannel.trySend(
+                UiText.StringResource(
+                    R.string.settings_msg_apikey_saved,
+                    ApiKeySlot.AI_PARSER.localizedTitle(appContext),
+                ),
+            )
+        }
+    }
+
     fun clearApiKey(slot: ApiKeySlot) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 secureKeyStore.removeSecret(slot.storeKey)
+                if (slot == ApiKeySlot.AI_PARSER) {
+                    secureKeyStore.removeSecret(SecureKeyStore.KEY_AI_BASE_URL)
+                    secureKeyStore.removeSecret(SecureKeyStore.KEY_AI_MODEL)
+                }
             }
-            localStateFlow.update { it.copy(apiKeyStatuses = readApiKeyStatuses()) }
+            localStateFlow.update { state ->
+                state.copy(
+                    apiKeyStatuses = readApiKeyStatuses(),
+                    aiBaseUrl = if (slot == ApiKeySlot.AI_PARSER) "" else state.aiBaseUrl,
+                    aiModel = if (slot == ApiKeySlot.AI_PARSER) "" else state.aiModel,
+                )
+            }
             messageChannel.trySend(
                 UiText.StringResource(R.string.settings_msg_apikey_cleared, slot.localizedTitle(appContext)),
             )
@@ -492,11 +613,17 @@ class SettingsViewModel @Inject constructor(
             manufacturer.contains("redmi") ||
             manufacturer.contains("poco")
 
+        val notificationAccessGranted = runCatching {
+            NotificationManagerCompat.getEnabledListenerPackages(appContext)
+                .contains(appContext.packageName)
+        }.getOrDefault(false)
+
         return SystemPermissionStatus(
             notificationsGranted = notifEnabled,
             exactAlarmsAllowed = exactAllowed,
             ignoringBatteryOptimizations = ignoringBattery,
             isXiaomiDevice = isXiaomi,
+            notificationAccessGranted = notificationAccessGranted,
         )
     }
 

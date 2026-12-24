@@ -1,6 +1,7 @@
 package com.kelvinyuu.uofaretracker.ui.deals
 
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,7 +14,11 @@ import com.kelvinyuu.uofaretracker.core.domain.model.PromoDealDraft
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoPlatform
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
 import com.kelvinyuu.uofaretracker.core.notification.ExactAlarmScheduler
+import com.kelvinyuu.uofaretracker.core.parser.AiPromoAndBookingParser
+import com.kelvinyuu.uofaretracker.core.parser.AiPromoExtractionResult
 import com.kelvinyuu.uofaretracker.core.parser.HkExpressWebParser
+import com.kelvinyuu.uofaretracker.core.parser.OcrExtractionResult
+import com.kelvinyuu.uofaretracker.core.parser.OfflineOcrRecognizer
 import com.kelvinyuu.uofaretracker.core.preferences.UserPreferencesStore
 import com.kelvinyuu.uofaretracker.data.repository.ExchangeRateRepository
 import com.kelvinyuu.uofaretracker.data.repository.PromoRepository
@@ -57,6 +62,7 @@ data class DealsUiState(
     val flashSaleLeadSecondMin: Int = ExactAlarmScheduler.DEFAULT_FLASH_LEAD_SECOND_MINUTES,
     val canScheduleExactAlarms: Boolean = true,
     val lastSyncSummary: PromoSyncSummary? = null,
+    val aiConfigured: Boolean = false,
 )
 
 data class ManualPromoPrefill(
@@ -78,6 +84,7 @@ private data class DealsFilterInputs(
     val searchQuery: String,
     val isSyncing: Boolean,
     val lastSyncSummary: PromoSyncSummary?,
+    val aiConfigured: Boolean,
 )
 
 @HiltViewModel
@@ -88,12 +95,15 @@ class DealsViewModel @Inject constructor(
     private val userPreferencesStore: UserPreferencesStore,
     private val hkExpressWebParser: HkExpressWebParser,
     private val exactAlarmScheduler: ExactAlarmScheduler,
+    private val offlineOcrRecognizer: OfflineOcrRecognizer,
+    private val aiPromoAndBookingParser: AiPromoAndBookingParser,
 ) : ViewModel() {
 
     private val selectedFilterFlow = MutableStateFlow(DealsFilter.ALL)
     private val searchQueryFlow = MutableStateFlow("")
     private val isSyncingFlow = MutableStateFlow(false)
     private val lastSyncSummaryFlow = MutableStateFlow<PromoSyncSummary?>(null)
+    private val aiConfiguredFlow = MutableStateFlow(false)
 
     private val _snackbarMessages = MutableSharedFlow<UiText>(extraBufferCapacity = 8)
     val snackbarMessages: SharedFlow<UiText> = _snackbarMessages.asSharedFlow()
@@ -103,12 +113,14 @@ class DealsViewModel @Inject constructor(
         searchQueryFlow,
         isSyncingFlow,
         lastSyncSummaryFlow,
-    ) { filter, query, syncing, syncSummary ->
+        aiConfiguredFlow,
+    ) { filter, query, syncing, syncSummary, aiConfigured ->
         DealsFilterInputs(
             selectedFilter = filter,
             searchQuery = query,
             isSyncing = syncing,
             lastSyncSummary = syncSummary,
+            aiConfigured = aiConfigured,
         )
     }
 
@@ -136,6 +148,7 @@ class DealsViewModel @Inject constructor(
             flashSaleLeadSecondMin = prefs.flashSaleLeadMinutesSecond,
             canScheduleExactAlarms = exactAlarmScheduler.canScheduleExactAlarms(),
             lastSyncSummary = inputs.lastSyncSummary,
+            aiConfigured = inputs.aiConfigured,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -147,6 +160,7 @@ class DealsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { promoRepository.ensureDefaultSourcesSeeded() }
             runCatching { exchangeRateRepository.refreshIfStale() }
+            refreshAiConfigured()
         }
     }
 
@@ -278,6 +292,44 @@ class DealsViewModel @Inject constructor(
             promoRepository.deleteDeal(dealId)
             _snackbarMessages.tryEmit(UiText.StringResource(R.string.deals_msg_deleted))
         }
+    }
+
+    fun refreshAiConfigured() {
+        viewModelScope.launch {
+            aiConfiguredFlow.value = runCatching { aiPromoAndBookingParser.isConfigured() }.getOrDefault(false)
+        }
+    }
+
+    suspend fun runOfflineOcr(uri: Uri): Result<OcrExtractionResult> {
+        return offlineOcrRecognizer.recognizeFromUri(uri)
+    }
+
+    suspend fun runAiPromoExtract(
+        rawText: String,
+        imageUri: Uri? = null,
+        includeImageMultimodal: Boolean = false,
+    ): Result<AiPromoExtractionResult> {
+        return aiPromoAndBookingParser.extractPromo(
+            rawText = rawText,
+            imageUri = imageUri,
+            includeImageMultimodal = includeImageMultimodal,
+        )
+    }
+
+    fun draftToPrefill(draft: PromoDealDraft): ManualPromoPrefill {
+        return ManualPromoPrefill(
+            title = draft.title,
+            summary = draft.summary,
+            url = draft.url,
+            platform = draft.platform,
+            category = draft.category,
+            minPriceHkdText = draft.minPriceHkd?.toString().orEmpty(),
+            minPriceLabel = draft.minPriceLabel.orEmpty(),
+            promoCode = draft.promoCode.orEmpty(),
+            fareTierHint = draft.fareTierHint,
+            destinationIatas = draft.destinationIatas,
+            travelWindowText = draft.travelWindowText.orEmpty(),
+        )
     }
 
     fun parseSharedTextToPrefill(rawText: String): ManualPromoPrefill {

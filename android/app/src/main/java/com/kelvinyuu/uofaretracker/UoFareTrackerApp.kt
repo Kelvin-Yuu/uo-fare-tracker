@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.kelvinyuu.uofaretracker.core.notification.NotificationChannelManager
+import com.kelvinyuu.uofaretracker.worker.FareWatchWorker
 import com.kelvinyuu.uofaretracker.worker.PromoSyncWorker
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -26,6 +27,8 @@ class UoFareTrackerApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         notificationChannelManager.createAllChannels()
-        PromoSyncWorker.schedulePeriodicSync(WorkManager.getInstance(this))
+        val workManager = WorkManager.getInstance(this)
+        PromoSyncWorker.schedulePeriodicSync(workManager)
+        FareWatchWorker.schedulePeriodicWatch(workManager)
     }
 }

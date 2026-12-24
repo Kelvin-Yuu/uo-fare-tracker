@@ -29,6 +29,7 @@ object DatabaseModule {
         UoDatabase::class.java,
         UoDatabase.DATABASE_NAME,
     )
+        .addMigrations(UoDatabase.MIGRATION_1_2)
         .fallbackToDestructiveMigration()
         .build()
 

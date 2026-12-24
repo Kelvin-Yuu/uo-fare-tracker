@@ -3,6 +3,9 @@ package com.kelvinyuu.uofaretracker.ui.deals
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,9 +44,11 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -52,6 +57,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -78,6 +85,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,9 +103,12 @@ import com.kelvinyuu.uofaretracker.core.database.entity.PromoDealEntity
 import com.kelvinyuu.uofaretracker.core.domain.calculator.ExchangeRateConverter
 import com.kelvinyuu.uofaretracker.core.domain.model.CurrencyCode
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoCategory
+import com.kelvinyuu.uofaretracker.core.domain.model.PromoDealDraft
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoPlatform
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
+import com.kelvinyuu.uofaretracker.core.parser.AiPromoExtractionResult
 import com.kelvinyuu.uofaretracker.core.parser.HkExpressWebParser
+import com.kelvinyuu.uofaretracker.core.parser.OcrExtractionResult
 import com.kelvinyuu.uofaretracker.ui.common.localizedLabel
 import com.kelvinyuu.uofaretracker.ui.common.localizedName
 import com.kelvinyuu.uofaretracker.ui.common.shortLabel
@@ -112,6 +123,7 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 private val HKT_DATE_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd HH:mm")
 private val FULL_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
@@ -925,7 +937,12 @@ fun FlashSaleAlarmDialog(
 @Composable
 fun AddManualDealSheet(
     initialSharedText: String?,
+    initialSharedImageUri: Uri? = null,
+    aiConfigured: Boolean = false,
     onParseRawText: (String) -> ManualPromoPrefill,
+    onRunOfflineOcr: suspend (Uri) -> Result<OcrExtractionResult>,
+    onRunAiPromoExtract: suspend (String, Uri?, Boolean) -> Result<AiPromoExtractionResult>,
+    onDraftToPrefill: (PromoDealDraft) -> ManualPromoPrefill,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -941,6 +958,7 @@ fun AddManualDealSheet(
     ) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var rawPasteText by remember { mutableStateOf(initialSharedText.orEmpty()) }
@@ -956,9 +974,13 @@ fun AddManualDealSheet(
     var travelWindowText by remember { mutableStateOf("") }
     var parseFeedback by remember { mutableStateOf<String?>(null) }
 
-    fun applyParsedText(text: String) {
-        if (text.isBlank()) return
-        val prefill = onParseRawText(text)
+    var selectedImageUri by remember { mutableStateOf(initialSharedImageUri) }
+    var includeImageMultimodal by remember { mutableStateOf(false) }
+    var isOcrRunning by remember { mutableStateOf(false) }
+    var isAiRunning by remember { mutableStateOf(false) }
+    var aiOrOcrError by remember { mutableStateOf<String?>(null) }
+
+    fun applyPrefill(prefill: ManualPromoPrefill, feedbackSuffix: String? = null) {
         title = prefill.title
         summary = prefill.summary
         url = prefill.url
@@ -981,13 +1003,62 @@ fun AddManualDealSheet(
             if (prefill.promoCode.isNotBlank()) {
                 append(" · ${context.getString(R.string.deals_promo_code_chip, prefill.promoCode)}")
             }
+            if (!feedbackSuffix.isNullOrBlank()) {
+                append(" · $feedbackSuffix")
+            }
         }
     }
 
-    LaunchedEffect(initialSharedText) {
+    fun applyParsedText(text: String) {
+        if (text.isBlank()) return
+        applyPrefill(onParseRawText(text))
+    }
+
+    fun triggerOfflineOcr(uri: Uri) {
+        if (isOcrRunning) return
+        selectedImageUri = uri
+        aiOrOcrError = null
+        isOcrRunning = true
+        scope.launch {
+            onRunOfflineOcr(uri)
+                .onSuccess { ocr ->
+                    if (ocr.fullText.isBlank()) {
+                        aiOrOcrError = context.getString(R.string.ocr_empty_result)
+                    } else {
+                        val mergedText = if (rawPasteText.isBlank()) {
+                            ocr.fullText
+                        } else {
+                            "$rawPasteText\n${ocr.fullText}"
+                        }
+                        rawPasteText = mergedText
+                        applyPrefill(
+                            onParseRawText(mergedText),
+                            context.getString(R.string.ocr_lines_extracted, ocr.lineCount),
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    aiOrOcrError = err.localizedMessage ?: context.getString(R.string.ocr_failed_generic)
+                }
+            isOcrRunning = false
+        }
+    }
+
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            triggerOfflineOcr(uri)
+        }
+    }
+
+    LaunchedEffect(initialSharedText, initialSharedImageUri) {
         if (!initialSharedText.isNullOrBlank()) {
             rawPasteText = initialSharedText
             applyParsedText(initialSharedText)
+        }
+        if (initialSharedImageUri != null) {
+            triggerOfflineOcr(initialSharedImageUri)
         }
     }
 
@@ -1069,6 +1140,103 @@ fun AddManualDealSheet(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.deals_manual_smart_parse))
                         }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { galleryPickerLauncher.launch("image/*") },
+                            enabled = !isOcrRunning && !isAiRunning,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (isOcrRunning) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.ImageSearch, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isOcrRunning) R.string.ocr_running else R.string.ocr_from_gallery_btn,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                if (isAiRunning) return@FilledTonalButton
+                                aiOrOcrError = null
+                                isAiRunning = true
+                                scope.launch {
+                                    onRunAiPromoExtract(
+                                        rawPasteText,
+                                        selectedImageUri,
+                                        includeImageMultimodal && selectedImageUri != null,
+                                    )
+                                        .onSuccess { result ->
+                                            applyPrefill(
+                                                onDraftToPrefill(result.draft),
+                                                context.getString(R.string.ai_extract_model_tag, result.modelUsed),
+                                            )
+                                        }
+                                        .onFailure { err ->
+                                            aiOrOcrError = err.localizedMessage
+                                                ?: context.getString(R.string.ai_extract_failed_generic)
+                                        }
+                                    isAiRunning = false
+                                }
+                            },
+                            enabled = aiConfigured && !isAiRunning && !isOcrRunning &&
+                                (rawPasteText.isNotBlank() || (includeImageMultimodal && selectedImageUri != null)),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (isAiRunning) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.Psychology, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isAiRunning) R.string.ai_extract_running else R.string.ai_extract_btn,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (selectedImageUri != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { includeImageMultimodal = !includeImageMultimodal },
+                        ) {
+                            Checkbox(
+                                checked = includeImageMultimodal,
+                                onCheckedChange = { includeImageMultimodal = it },
+                            )
+                            Text(
+                                text = stringResource(R.string.ai_include_image_multimodal),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    if (!aiConfigured) {
+                        Text(
+                            text = stringResource(R.string.ai_not_configured_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!aiOrOcrError.isNullOrBlank()) {
+                        Text(
+                            text = aiOrOcrError.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                     if (!parseFeedback.isNullOrBlank()) {
                         Text(

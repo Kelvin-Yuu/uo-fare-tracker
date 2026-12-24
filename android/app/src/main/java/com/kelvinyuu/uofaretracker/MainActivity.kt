@@ -18,6 +18,7 @@ import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.lifecycleScope
 import com.kelvinyuu.uofaretracker.core.domain.model.AppLanguage
@@ -38,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var userPreferencesStore: UserPreferencesStore
 
     private val sharedIncomingTextState = mutableStateOf<String?>(null)
+    private val sharedIncomingImageUriState = mutableStateOf<Uri?>(null)
     private val pendingNavRouteState = mutableStateOf<String?>(null)
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -62,6 +64,8 @@ class MainActivity : AppCompatActivity() {
                     onOpenUrl = ::openExternalUrl,
                     sharedIncomingText = sharedIncomingTextState.value,
                     onConsumeSharedText = { sharedIncomingTextState.value = null },
+                    sharedIncomingImageUri = sharedIncomingImageUriState.value,
+                    onConsumeSharedImageUri = { sharedIncomingImageUriState.value = null },
                     pendingNavRoute = pendingNavRouteState.value,
                     onConsumeNavRoute = { pendingNavRouteState.value = null },
                 )
@@ -110,6 +114,16 @@ class MainActivity : AppCompatActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
 
+        val sharedImageUri = extractSharedImageUri(intent)
+        if (sharedImageUri != null) {
+            sharedIncomingImageUriState.value = sharedImageUri
+            val captionText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+            if (!captionText.isNullOrEmpty()) {
+                sharedIncomingTextState.value = captionText
+            }
+            return
+        }
+
         val sharedText = extractSharedPlainText(intent)
         if (!sharedText.isNullOrBlank()) {
             sharedIncomingTextState.value = sharedText
@@ -122,6 +136,15 @@ class MainActivity : AppCompatActivity() {
         if (targetRoute != null) {
             pendingNavRouteState.value = targetRoute
         }
+    }
+
+    private fun extractSharedImageUri(intent: Intent): Uri? {
+        if (intent.action != Intent.ACTION_SEND) return null
+        val mimeType = intent.type ?: return null
+        if (!mimeType.startsWith("image/", ignoreCase = true)) return null
+
+        return IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
     }
 
     private fun extractSharedPlainText(intent: Intent): String? {

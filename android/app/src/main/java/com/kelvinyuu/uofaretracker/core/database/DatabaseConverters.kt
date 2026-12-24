@@ -7,6 +7,7 @@ import com.kelvinyuu.uofaretracker.core.domain.model.FeedSourceType
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoCategory
 import com.kelvinyuu.uofaretracker.core.domain.model.PromoPlatform
 import com.kelvinyuu.uofaretracker.core.domain.model.UoFareTier
+import com.kelvinyuu.uofaretracker.core.domain.model.WatchTripType
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -52,6 +53,12 @@ class DatabaseConverters {
 
     @TypeConverter
     fun toBookingChannel(value: String): BookingChannel = BookingChannel.fromNameOrDefault(value)
+
+    @TypeConverter
+    fun fromWatchTripType(value: WatchTripType): String = value.name
+
+    @TypeConverter
+    fun toWatchTripType(value: String): WatchTripType = WatchTripType.fromNameOrDefault(value)
 
     @TypeConverter
     fun fromStringList(value: List<String>): String = json.encodeToString(value)
