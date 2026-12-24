@@ -1,0 +1,412 @@
+[
+  {
+    "iata": "HKG",
+    "nameZhHans": "香港",
+    "nameZhHant": "香港",
+    "nameEn": "Hong Kong",
+    "region": "HK",
+    "timezone": "Asia/Hong_Kong",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": "T2 · U区值机"
+  },
+  {
+    "iata": "NRT",
+    "nameZhHans": "东京成田",
+    "nameZhHant": "東京成田",
+    "nameEn": "Tokyo (Narita)",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "HND",
+    "nameZhHans": "东京羽田",
+    "nameZhHant": "東京羽田",
+    "nameEn": "Tokyo (Haneda)",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "KIX",
+    "nameZhHans": "大阪关西",
+    "nameZhHant": "大阪關西",
+    "nameEn": "Osaka (Kansai)",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "FUK",
+    "nameZhHans": "福冈",
+    "nameZhHant": "福岡",
+    "nameEn": "Fukuoka",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "NGO",
+    "nameZhHans": "名古屋",
+    "nameZhHant": "名古屋",
+    "nameEn": "Nagoya (Chubu)",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "OKA",
+    "nameZhHans": "冲绳那霸",
+    "nameZhHant": "沖繩那霸",
+    "nameEn": "Okinawa (Naha)",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "TAK",
+    "nameZhHans": "高松",
+    "nameZhHant": "高松",
+    "nameEn": "Takamatsu",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "HIJ",
+    "nameZhHans": "广岛",
+    "nameZhHant": "廣島",
+    "nameEn": "Hiroshima",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "SDJ",
+    "nameZhHans": "仙台",
+    "nameZhHant": "仙台",
+    "nameEn": "Sendai",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "FSZ",
+    "nameZhHans": "静冈",
+    "nameZhHant": "靜岡",
+    "nameEn": "Shizuoka",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "KMQ",
+    "nameZhHans": "小松",
+    "nameZhHant": "小松",
+    "nameEn": "Komatsu",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "ISG",
+    "nameZhHans": "石垣",
+    "nameZhHant": "石垣",
+    "nameEn": "Ishigaki",
+    "region": "JP",
+    "timezone": "Asia/Tokyo",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "ICN",
+    "nameZhHans": "首尔仁川",
+    "nameZhHant": "首爾仁川",
+    "nameEn": "Seoul (Incheon)",
+    "region": "KR",
+    "timezone": "Asia/Seoul",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "PUS",
+    "nameZhHans": "釜山",
+    "nameZhHant": "釜山",
+    "nameEn": "Busan",
+    "region": "KR",
+    "timezone": "Asia/Seoul",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "CJU",
+    "nameZhHans": "济州",
+    "nameZhHant": "濟州",
+    "nameEn": "Jeju",
+    "region": "KR",
+    "timezone": "Asia/Seoul",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "TAE",
+    "nameZhHans": "大邱",
+    "nameZhHant": "大邱",
+    "nameEn": "Daegu",
+    "region": "KR",
+    "timezone": "Asia/Seoul",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "TPE",
+    "nameZhHans": "台北桃园",
+    "nameZhHant": "台北桃園",
+    "nameEn": "Taipei (Taoyuan)",
+    "region": "TW",
+    "timezone": "Asia/Taipei",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "RMQ",
+    "nameZhHans": "台中",
+    "nameZhHant": "台中",
+    "nameEn": "Taichung",
+    "region": "TW",
+    "timezone": "Asia/Taipei",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "KHH",
+    "nameZhHans": "高雄",
+    "nameZhHant": "高雄",
+    "nameEn": "Kaohsiung",
+    "region": "TW",
+    "timezone": "Asia/Taipei",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "HUN",
+    "nameZhHans": "花莲",
+    "nameZhHant": "花蓮",
+    "nameEn": "Hualien",
+    "region": "TW",
+    "timezone": "Asia/Taipei",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "BKK",
+    "nameZhHans": "曼谷素万那普",
+    "nameZhHant": "曼谷素萬那普",
+    "nameEn": "Bangkok (Suvarnabhumi)",
+    "region": "SEA",
+    "timezone": "Asia/Bangkok",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "DMK",
+    "nameZhHans": "曼谷廊曼",
+    "nameZhHant": "曼谷廊曼",
+    "nameEn": "Bangkok (Don Mueang)",
+    "region": "SEA",
+    "timezone": "Asia/Bangkok",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "CNX",
+    "nameZhHans": "清迈",
+    "nameZhHant": "清邁",
+    "nameEn": "Chiang Mai",
+    "region": "SEA",
+    "timezone": "Asia/Bangkok",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "HKT",
+    "nameZhHans": "普吉",
+    "nameZhHant": "布吉",
+    "nameEn": "Phuket",
+    "region": "SEA",
+    "timezone": "Asia/Bangkok",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "DAD",
+    "nameZhHans": "岘港",
+    "nameZhHant": "峴港",
+    "nameEn": "Da Nang",
+    "region": "SEA",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "HAN",
+    "nameZhHans": "河内",
+    "nameZhHant": "河內",
+    "nameEn": "Hanoi",
+    "region": "SEA",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "PQC",
+    "nameZhHans": "富国岛",
+    "nameZhHant": "富國島",
+    "nameEn": "Phu Quoc",
+    "region": "SEA",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "supportsOnlineCheckIn": false,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "MNL",
+    "nameZhHans": "马尼拉",
+    "nameZhHant": "馬尼拉",
+    "nameEn": "Manila",
+    "region": "SEA",
+    "timezone": "Asia/Manila",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "CRK",
+    "nameZhHans": "克拉克",
+    "nameZhHant": "克拉克",
+    "nameEn": "Clark",
+    "region": "SEA",
+    "timezone": "Asia/Manila",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "KUL",
+    "nameZhHans": "吉隆坡",
+    "nameZhHant": "吉隆坡",
+    "nameEn": "Kuala Lumpur",
+    "region": "SEA",
+    "timezone": "Asia/Kuala_Lumpur",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "PEN",
+    "nameZhHans": "槟城",
+    "nameZhHant": "檳城",
+    "nameEn": "Penang",
+    "region": "SEA",
+    "timezone": "Asia/Kuala_Lumpur",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "BKI",
+    "nameZhHans": "亚庇",
+    "nameZhHant": "亞庇",
+    "nameEn": "Kota Kinabalu",
+    "region": "SEA",
+    "timezone": "Asia/Kuala_Lumpur",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "PKX",
+    "nameZhHans": "北京大兴",
+    "nameZhHant": "北京大興",
+    "nameEn": "Beijing (Daxing)",
+    "region": "CN",
+    "timezone": "Asia/Shanghai",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "NGB",
+    "nameZhHans": "宁波",
+    "nameZhHant": "寧波",
+    "nameEn": "Ningbo",
+    "region": "CN",
+    "timezone": "Asia/Shanghai",
+    "supportsOnlineCheckIn": false,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "SYX",
+    "nameZhHans": "三亚",
+    "nameZhHant": "三亞",
+    "nameEn": "Sanya",
+    "region": "CN",
+    "timezone": "Asia/Shanghai",
+    "supportsOnlineCheckIn": false,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "CZX",
+    "nameZhHans": "常州",
+    "nameZhHant": "常州",
+    "nameEn": "Changzhou",
+    "region": "CN",
+    "timezone": "Asia/Shanghai",
+    "supportsOnlineCheckIn": false,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "WUX",
+    "nameZhHans": "无锡",
+    "nameZhHant": "無錫",
+    "nameEn": "Wuxi",
+    "region": "CN",
+    "timezone": "Asia/Shanghai",
+    "supportsOnlineCheckIn": false,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "YIW",
+    "nameZhHans": "义乌",
+    "nameZhHant": "義烏",
+    "nameEn": "Yiwu",
+    "region": "CN",
+    "timezone": "Asia/Shanghai",
+    "supportsOnlineCheckIn": false,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "HFE",
+    "nameZhHans": "合肥",
+    "nameZhHant": "合肥",
+    "nameEn": "Hefei",
+    "region": "CN",
+    "timezone": "Asia/Shanghai",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  },
+  {
+    "iata": "NTG",
+    "nameZhHans": "南通",
+    "nameZhHant": "南通",
+    "nameEn": "Nantong",
+    "region": "CN",
+    "timezone": "Asia/Shanghai",
+    "supportsOnlineCheckIn": true,
+    "departureTerminalHint": ""
+  }
+]

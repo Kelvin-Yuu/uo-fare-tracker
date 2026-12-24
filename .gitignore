@@ -1,0 +1,77 @@
+# ==============================================================================
+# Android / Gradle / Kotlin
+# ==============================================================================
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+*.hprof
+
+# Gradle build outputs & caches
+.gradle/
+**/build/
+captures/
+.navigation/
+.cxx/
+.externalNativeBuild/
+.kotlin/
+
+# Preserve Gradle Wrapper files
+!**/gradle/wrapper/gradle-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.properties
+
+# Lint & test temporary outputs
+lint-results*.xml
+lint-results*.html
+
+# ==============================================================================
+# Local Configuration & Secrets (NEVER commit)
+# ==============================================================================
+local.properties
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+.env
+.env.*
+google-services.json
+service-account*.json
+
+# ==============================================================================
+# IDE (Android Studio / IntelliJ IDEA / VS Code)
+# ==============================================================================
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+.vscode/
+
+# ==============================================================================
+# Logs & Crash Dumps
+# ==============================================================================
+*.log
+hs_err_pid*
+replay_pid*
+
+# ==============================================================================
+# OS & Editor Temporary Files
+# ==============================================================================
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+*.swp
+*.swo
+*~
+
+# ==============================================================================
+# Optional Phase 2 Backend (Future Extension)
+# ==============================================================================
+backend/.venv/
+backend/__pycache__/
+backend/node_modules/
+backend/.wrangler/
+backend/dist/

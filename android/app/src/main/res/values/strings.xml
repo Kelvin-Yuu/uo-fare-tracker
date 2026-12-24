@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">UO 特价助手</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_deals">特价资讯</string>
+    <string name="nav_trips">我的行程</string>
+    <string name="nav_tracker">机票追踪</string>
+    <string name="nav_settings">设置</string>
+
+    <!-- Promo Categories -->
+    <string name="category_all">全部</string>
+    <string name="category_flash_sale">限时闪促</string>
+    <string name="category_new_route">新航线</string>
+    <string name="category_travel_alert">出行提示</string>
+    <string name="category_partner_other">合作优惠</string>
+
+    <!-- Common Actions -->
+    <string name="action_sync">立即刷新</string>
+    <string name="action_set_alarm">设闹钟</string>
+    <string name="action_cancel_alarm">取消闹钟</string>
+    <string name="action_open_official">直达官网</string>
+    <string name="action_bookmark">收藏</string>
+    <string name="action_share">分享</string>
+    <string name="action_copy_pnr">复制订座编号</string>
+    <string name="action_manage_booking">管理预订</string>
+    <string name="action_add_trip">添加行程</string>
+    <string name="action_import_text">粘贴文本识别</string>
+    <string name="action_sync_calendar">写入系统日历</string>
+    <string name="action_calculate_cost">含税总价计算</string>
+    <string name="action_backup_export">导出 JSON 备份</string>
+    <string name="action_backup_import">导入 JSON 备份</string>
+
+    <!-- Trip & Baggage Hints -->
+    <string name="trip_checkin_t48">起飞前 48 小时开放网上值机</string>
+    <string name="trip_checkin_not_supported">此出发机场不支持网上值机，请提前到机场人工柜台办理</string>
+    <string name="trip_hkg_t2_hint">香港国际机场二号客运大楼 T2 · U 区值机</string>
+    <string name="trip_baggage_gate_warning">登机口超标行李将按件收取 HK$800 附加费</string>
+
+    <!-- Currency & Settings -->
+    <string name="currency_cny">人民币 (CNY)</string>
+    <string name="currency_hkd">港币 (HKD)</string>
+    <string name="currency_mop">澳门元 (MOP)</string>
+    <string name="settings_language">应用语言</string>
+    <string name="settings_currency">主显示币种</string>
+    <string name="settings_fx_rates">汇率设置</string>
+    <string name="settings_hyperos_guide">小米 / HyperOS 后台保活指引</string>
+    <string name="settings_notifications">通知与闹钟</string>
+    <string name="settings_backup">数据备份与恢复</string>
+
+    <!-- Notification Channels -->
+    <string name="channel_flash_sale_name">抢票倒计时闹钟</string>
+    <string name="channel_flash_sale_desc">限时闪促开售前 T-15 分钟与 T-2 分钟高优先级提醒</string>
+    <string name="channel_price_drop_name">机票降价提醒</string>
+    <string name="channel_price_drop_desc">监控航线触达目标价或历史新低时通知</string>
+    <string name="channel_trip_checkin_name">行程值机提醒</string>
+    <string name="channel_trip_checkin_desc">已订航班起飞前 48 小时网上值机与 T2 行李核对提醒</string>
+    <string name="channel_promo_feed_name">特价资讯推送</string>
+    <string name="channel_promo_feed_desc">香港快运官方特价、新航线与重要出行公告更新</string>
+</resources>

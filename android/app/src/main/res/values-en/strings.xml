@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">UO Fare Tracker</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_deals">Deals</string>
+    <string name="nav_trips">My Trips</string>
+    <string name="nav_tracker">Tracker</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Promo Categories -->
+    <string name="category_all">All</string>
+    <string name="category_flash_sale">Flash Sales</string>
+    <string name="category_new_route">New Routes</string>
+    <string name="category_travel_alert">Travel Alerts</string>
+    <string name="category_partner_other">Partner Offers</string>
+
+    <!-- Common Actions -->
+    <string name="action_sync">Sync Now</string>
+    <string name="action_set_alarm">Set Alarm</string>
+    <string name="action_cancel_alarm">Cancel Alarm</string>
+    <string name="action_open_official">Open Official Site</string>
+    <string name="action_bookmark">Bookmark</string>
+    <string name="action_share">Share</string>
+    <string name="action_copy_pnr">Copy PNR</string>
+    <string name="action_manage_booking">Manage Booking</string>
+    <string name="action_add_trip">Add Trip</string>
+    <string name="action_import_text">Parse Text</string>
+    <string name="action_sync_calendar">Add to Calendar</string>
+    <string name="action_calculate_cost">Total Cost Calc</string>
+    <string name="action_backup_export">Export JSON Backup</string>
+    <string name="action_backup_import">Import JSON Backup</string>
+
+    <!-- Trip & Baggage Hints -->
+    <string name="trip_checkin_t48">Online check-in opens 48 hours before departure</string>
+    <string name="trip_checkin_not_supported">Online check-in is not available for this departure airport; please check in at the counter</string>
+    <string name="trip_hkg_t2_hint">HKIA Terminal 2 (T2) · Aisle U Check-in</string>
+    <string name="trip_baggage_gate_warning">Oversized carry-on at the boarding gate incurs HK$800 per piece</string>
+
+    <!-- Currency & Settings -->
+    <string name="currency_cny">CNY (¥)</string>
+    <string name="currency_hkd">HKD (HK$)</string>
+    <string name="currency_mop">MOP (MOP$)</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_currency">Primary Currency</string>
+    <string name="settings_fx_rates">Exchange Rates</string>
+    <string name="settings_hyperos_guide">Xiaomi / HyperOS Background Guide</string>
+    <string name="settings_notifications">Notifications &amp; Alarms</string>
+    <string name="settings_backup">Backup &amp; Restore</string>
+
+    <!-- Notification Channels -->
+    <string name="channel_flash_sale_name">Flash Sale Countdown Alarms</string>
+    <string name="channel_flash_sale_desc">High-priority T-15m and T-2m alerts before HK Express flash sales open</string>
+    <string name="channel_price_drop_name">Price Drop Alerts</string>
+    <string name="channel_price_drop_desc">Alerts when watched routes hit your target price or a new low</string>
+    <string name="channel_trip_checkin_name">Trip Check-In Reminders</string>
+    <string name="channel_trip_checkin_desc">T-48h online check-in and HKG T2 baggage reminders for booked flights</string>
+    <string name="channel_promo_feed_name">Promo &amp; News Feed</string>
+    <string name="channel_promo_feed_desc">Official HK Express deals, new routes, and important travel advisories</string>
+</resources>
