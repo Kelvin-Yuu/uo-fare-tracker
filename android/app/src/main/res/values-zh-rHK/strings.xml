@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">UO 特價助手</string>
+    <string name="app_name">UO雷達</string>
 
     <!-- Bottom Navigation -->
     <string name="nav_deals">特價資訊</string>
