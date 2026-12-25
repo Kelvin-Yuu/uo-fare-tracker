@@ -159,6 +159,7 @@ private data class ActiveAirportPicker(
 fun AddTripSheet(
     editingTrip: BookingOrderWithDetails?,
     initialImportedText: String? = null,
+    autoRunAiOnImport: Boolean = false,
     aiConfigured: Boolean = false,
     airports: List<AirportEntity>,
     airportMap: Map<String, AirportEntity>,
@@ -264,7 +265,10 @@ fun AddTripSheet(
     var activeAirportPicker by remember { mutableStateOf<ActiveAirportPicker?>(null) }
     var activeDateTimePicker by remember { mutableStateOf<ActiveDateTimePicker?>(null) }
 
-    fun applyParsedBooking(draft: ParsedBookingDraft) {
+    fun applyParsedBooking(
+        draft: ParsedBookingDraft,
+        switchToManualIfUseful: Boolean = true,
+    ) {
         draft.pnr?.let { pnr = it }
         draft.totalPaidAmount?.let { amt ->
             totalPaidText = if (amt % 1.0 == 0.0) amt.toLong().toString()
@@ -345,7 +349,9 @@ fun AddTripSheet(
         } else {
             context.getString(R.string.trips_sheet_parse_failed)
         }
-        selectedTabIndex = 1
+        if (switchToManualIfUseful && (draft.segments.isNotEmpty() || draft.pnr != null)) {
+            selectedTabIndex = 1
+        }
     }
 
     val galleryPickerLauncher = rememberLauncherForActivityResult(
@@ -378,10 +384,30 @@ fun AddTripSheet(
         }
     }
 
-    LaunchedEffect(initialImportedText) {
+    LaunchedEffect(initialImportedText, autoRunAiOnImport) {
         if (!initialImportedText.isNullOrBlank()) {
             rawConfirmationText = initialImportedText
-            applyParsedBooking(onParseConfirmationText(initialImportedText))
+            if (autoRunAiOnImport && aiConfigured && !isAiRunning) {
+                isAiRunning = true
+                aiOrOcrError = null
+                onRunAiBookingExtract(initialImportedText, null, false)
+                    .onSuccess { res ->
+                        applyParsedBooking(res.draft, switchToManualIfUseful = true)
+                    }
+                    .onFailure { err ->
+                        aiOrOcrError = err.localizedMessage ?: context.getString(R.string.ai_extract_failed_generic)
+                        applyParsedBooking(
+                            onParseConfirmationText(initialImportedText),
+                            switchToManualIfUseful = true,
+                        )
+                    }
+                isAiRunning = false
+            } else {
+                applyParsedBooking(
+                    onParseConfirmationText(initialImportedText),
+                    switchToManualIfUseful = true,
+                )
+            }
         }
     }
 

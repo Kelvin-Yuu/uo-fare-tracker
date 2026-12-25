@@ -29,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
@@ -42,10 +43,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +67,7 @@ import com.kelvinyuu.uofaretracker.ui.theme.UoPurple
 @Composable
 fun TripsRoute(
     onOpenUrl: (String) -> Unit,
+    onSetFullScreenOverlay: ((@Composable () -> Unit)?) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: TripsViewModel = hiltViewModel(),
 ) {
@@ -73,6 +77,7 @@ fun TripsRoute(
 
     var showAddTripSheet by remember { mutableStateOf(false) }
     var importedWebText by remember { mutableStateOf<String?>(null) }
+    var autoRunAiOnImport by remember { mutableStateOf(false) }
     var showWebImportDialog by remember { mutableStateOf(false) }
     var editingTrip by remember { mutableStateOf<BookingOrderWithDetails?>(null) }
     var showAnalyticsDialog by remember { mutableStateOf(false) }
@@ -91,10 +96,14 @@ fun TripsRoute(
         onOpenAddTrip = {
             editingTrip = null
             importedWebText = null
+            autoRunAiOnImport = false
             viewModel.refreshAiConfigured()
             showAddTripSheet = true
         },
-        onOpenWebImport = { showWebImportDialog = true },
+        onOpenWebImport = {
+            viewModel.refreshAiConfigured()
+            showWebImportDialog = true
+        },
         onOpenAnalytics = { showAnalyticsDialog = true },
         onCopyPnr = { pnr ->
             copyTripTextToClipboard(context, "HK Express PNR", pnr)
@@ -136,23 +145,36 @@ fun TripsRoute(
         modifier = modifier,
     )
 
-    if (showWebImportDialog) {
-        HkExpressWebImportDialog(
-            onDismiss = { showWebImportDialog = false },
-            onExtractedText = { extractedText ->
-                showWebImportDialog = false
-                editingTrip = null
-                importedWebText = extractedText
-                viewModel.refreshAiConfigured()
-                showAddTripSheet = true
-            },
-        )
+    val currentAiConfigured by rememberUpdatedState(uiState.aiConfigured)
+    DisposableEffect(showWebImportDialog) {
+        if (showWebImportDialog) {
+            onSetFullScreenOverlay {
+                HkExpressWebImportDialog(
+                    aiConfigured = currentAiConfigured,
+                    onDismiss = { showWebImportDialog = false },
+                    onExtractedText = { extractedText, runAi ->
+                        showWebImportDialog = false
+                        editingTrip = null
+                        importedWebText = extractedText
+                        autoRunAiOnImport = runAi
+                        viewModel.refreshAiConfigured()
+                        showAddTripSheet = true
+                    },
+                )
+            }
+        } else {
+            onSetFullScreenOverlay(null)
+        }
+        onDispose {
+            onSetFullScreenOverlay(null)
+        }
     }
 
     if (showAddTripSheet) {
         AddTripSheet(
             editingTrip = editingTrip,
             initialImportedText = importedWebText,
+            autoRunAiOnImport = autoRunAiOnImport,
             aiConfigured = uiState.aiConfigured,
             airports = uiState.airports,
             airportMap = uiState.airportMap,
@@ -164,12 +186,14 @@ fun TripsRoute(
                 showAddTripSheet = false
                 editingTrip = null
                 importedWebText = null
+                autoRunAiOnImport = false
             },
             onSaveTrip = { order, segments, passengers ->
                 viewModel.saveTrip(order, segments, passengers)
                 showAddTripSheet = false
                 editingTrip = null
                 importedWebText = null
+                autoRunAiOnImport = false
             },
         )
     }
@@ -252,42 +276,40 @@ fun TripsScreen(
                             text = stringResource(R.string.trips_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
                         )
                         Text(
                             text = stringResource(R.string.trips_subtitle),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 },
                 actions = {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onOpenWebImport,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.padding(end = 6.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Language,
                             contentDescription = stringResource(R.string.trips_web_import_btn),
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.trips_web_import_btn), style = MaterialTheme.typography.labelMedium)
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = stringResource(R.string.trips_web_import_btn),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
-                    FilledTonalButton(
-                        onClick = onOpenAnalytics,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.padding(end = 12.dp),
-                    ) {
+                    IconButton(onClick = onOpenAnalytics) {
                         Icon(
                             imageVector = Icons.Rounded.BarChart,
                             contentDescription = stringResource(R.string.trips_analytics_btn),
-                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(stringResource(R.string.trips_analytics_btn), style = MaterialTheme.typography.labelMedium)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

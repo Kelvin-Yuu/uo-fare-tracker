@@ -753,6 +753,18 @@
     <string name="trips_web_firstname_label">名 (First)</string>
     <string name="trips_web_prefill_btn">預填網頁輸入框</string>
     <string name="trips_web_privacy_banner">安全提示：帳號密碼僅於香港快運官方頁面內輸入，UO雷達不會讀取或儲存您的登入憑證。</string>
+    <string name="trips_web_back_cd">返回</string>
+    <string name="trips_web_reload_cd">重新整理</string>
+    <string name="trips_web_go_my_trips">前往我的行程</string>
+    <string name="trips_web_steps_hint">步驟：① 登入或查單 → ② 點入具體訂單詳情（見到 UO 航班號）→ ③ 點下方擷取</string>
+    <string name="trips_web_flight_detected_hint">已偵測到 UO 航班資訊，點擊下方按鈕立即擷取匯入！</string>
+    <string name="trips_web_no_flight_dialog_title">暫未偵測到航班詳情</string>
+    <string name="trips_web_no_flight_dialog_msg">目前頁面未見到 UO 航班號。若您剛完成登入，請先點擊「前往我的行程」，再點入具體某一筆訂單詳情頁後擷取。</string>
+    <string name="trips_web_continue_browsing">繼續瀏覽</string>
+    <string name="trips_web_import_anyway">仍帶入原文</string>
+    <string name="trips_web_copy_text_cd">複製精簡原文</string>
+    <string name="trips_web_copied_text">已複製目前頁面精簡文字</string>
+    <string name="trips_web_ai_extract_short">AI 擷取</string>
 
     <string name="settings_source_err_name">請輸入資料來源名稱</string>
     <string name="settings_source_err_url">請輸入以 http:// 或 https:// 開頭的有效網址</string>

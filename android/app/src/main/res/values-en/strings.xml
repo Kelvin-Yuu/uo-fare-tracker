@@ -753,6 +753,18 @@
     <string name="trips_web_firstname_label">First Name</string>
     <string name="trips_web_prefill_btn">Prefill Web Inputs</string>
     <string name="trips_web_privacy_banner">Privacy: Credentials are entered only on the official HK Express page and are never stored by UO Radar.</string>
+    <string name="trips_web_back_cd">Back</string>
+    <string name="trips_web_reload_cd">Reload</string>
+    <string name="trips_web_go_my_trips">Go to My Trips</string>
+    <string name="trips_web_steps_hint">Steps: 1. Sign in or lookup → 2. Open a booking detail (showing UO flight) → 3. Extract below</string>
+    <string name="trips_web_flight_detected_hint">UO flight detected on this page — tap below to import!</string>
+    <string name="trips_web_no_flight_dialog_title">No Flight Details Detected</string>
+    <string name="trips_web_no_flight_dialog_msg">No UO flight number was found on this page. After signing in, tap \"Go to My Trips\" and open a specific booking detail page before extracting.</string>
+    <string name="trips_web_continue_browsing">Keep Browsing</string>
+    <string name="trips_web_import_anyway">Import Text Anyway</string>
+    <string name="trips_web_copy_text_cd">Copy Cleaned Text</string>
+    <string name="trips_web_copied_text">Cleaned page text copied</string>
+    <string name="trips_web_ai_extract_short">AI Extract</string>
 
     <string name="settings_source_err_name">Please enter a source name</string>
     <string name="settings_source_err_url">Please enter a valid http:// or https:// URL</string>

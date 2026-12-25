@@ -75,16 +75,13 @@ class BookingConfirmationTextParser @Inject constructor() {
             if (isValidPnrCandidate(candidate)) return candidate
         }
 
-        // 2. Fallback: standalone 6-char uppercase alphanumeric token containing at least 1 letter & 1 digit
+        // 2. Fallback: standalone 6-char uppercase alphanumeric token containing BOTH letter & digit
         val standaloneCandidates = STANDALONE_PNR_REGEX.findAll(text)
             .map { it.groupValues[1].uppercase(Locale.US) }
-            .filter { isValidPnrCandidate(it) }
+            .filter { isValidPnrCandidate(it) && it.any { c -> c.isDigit() } && it.any { c -> c.isLetter() } }
             .toList()
 
-        // Prefer tokens with both digits and letters (typical Amadeus/Navitaire PNR)
-        return standaloneCandidates.firstOrNull { token ->
-            token.any { it.isDigit() } && token.any { it.isLetter() }
-        } ?: standaloneCandidates.firstOrNull()
+        return standaloneCandidates.firstOrNull()
     }
 
     private fun isValidPnrCandidate(token: String): Boolean {
@@ -106,21 +103,32 @@ class BookingConfirmationTextParser @Inject constructor() {
             val flightMatches = FLIGHT_NUMBER_REGEX.findAll(line).toList()
             if (flightMatches.isEmpty()) continue
 
-            // Combine current line + following lines up to the next flight number (handles WebView innerText)
-            val contextWindow = buildString {
-                append(line)
-                var lookahead = index + 1
-                var appended = 0
-                while (lookahead < lines.size && appended < MAX_SEGMENT_LOOKAHEAD_LINES) {
-                    val nextLine = lines[lookahead]
-                    if (FLIGHT_NUMBER_REGEX.containsMatchIn(nextLine)) break
-                    if (nextLine.isNotBlank()) {
-                        append(' ').append(nextLine.trim())
-                        appended++
-                    }
-                    lookahead++
+            // Combine backward + current + forward lines around the flight number without crossing another segment
+            val backwardLines = mutableListOf<String>()
+            var lookback = index - 1
+            while (lookback >= 0 && backwardLines.size < MAX_SEGMENT_LOOKBACK_LINES) {
+                val prevLine = lines[lookback].trim()
+                if (FLIGHT_NUMBER_REGEX.containsMatchIn(prevLine)) break
+                if (prevLine.isNotEmpty()) {
+                    backwardLines.add(0, prevLine)
+                    if (SEGMENT_HEADER_BOUNDARY_REGEX.containsMatchIn(prevLine)) break
                 }
+                lookback--
             }
+
+            val forwardLines = mutableListOf<String>()
+            var lookahead = index + 1
+            while (lookahead < lines.size && forwardLines.size < MAX_SEGMENT_LOOKAHEAD_LINES) {
+                val nextLine = lines[lookahead].trim()
+                if (FLIGHT_NUMBER_REGEX.containsMatchIn(nextLine)) break
+                if (nextLine.isNotEmpty()) {
+                    if (SEGMENT_HEADER_BOUNDARY_REGEX.containsMatchIn(nextLine)) break
+                    forwardLines.add(nextLine)
+                }
+                lookahead++
+            }
+
+            val contextWindow = (backwardLines + line.trim() + forwardLines).joinToString(" ")
 
             for (flightMatch in flightMatches) {
                 val flightNumber = "UO" + flightMatch.groupValues[1]
@@ -194,6 +202,24 @@ class BookingConfirmationTextParser @Inject constructor() {
         if (iatasInOrder.size >= 2) {
             val first = iatasInOrder[0]
             val second = iatasInOrder.firstOrNull { it != first }
+            if (second != null) return first to second
+        }
+
+        // Fallback: match city/airport names in Chinese or English ordered by appearance
+        val cityHits = mutableListOf<Pair<Int, String>>()
+        for ((keyword, iata) in CITY_NAME_TO_IATA) {
+            var searchFrom = 0
+            while (searchFrom < text.length) {
+                val idx = text.indexOf(keyword, startIndex = searchFrom, ignoreCase = true)
+                if (idx < 0) break
+                cityHits.add(idx to iata)
+                searchFrom = idx + keyword.length
+            }
+        }
+        val orderedCityIatas = cityHits.sortedBy { it.first }.map { it.second }
+        if (orderedCityIatas.size >= 2) {
+            val first = orderedCityIatas[0]
+            val second = orderedCityIatas.firstOrNull { it != first }
             if (second != null) return first to second
         }
         return null
@@ -276,7 +302,7 @@ class BookingConfirmationTextParser @Inject constructor() {
         if (results.isNotEmpty()) return expandSingleDateWithExtraTimes(results, text)
 
         // Fallback: separate date(s) + HH:mm times across lines (common in WebView innerText)
-        val dates = extractDatesOnly(text)
+        val dates = extractDatesOnly(text, defaultYear = LocalDate.now(ZoneId.of("Asia/Hong_Kong")).year)
         if (dates.isNotEmpty()) {
             val times = TIME_ONLY_REGEX.findAll(text).mapNotNull { m ->
                 runCatching {
@@ -294,7 +320,7 @@ class BookingConfirmationTextParser @Inject constructor() {
         return emptyList()
     }
 
-    private fun extractDatesOnly(text: String): List<LocalDate> {
+    private fun extractDatesOnly(text: String, defaultYear: Int): List<LocalDate> {
         val dates = mutableListOf<LocalDate>()
         for (match in ISO_DATE_ONLY_REGEX.findAll(text)) {
             runCatching {
@@ -318,10 +344,30 @@ class BookingConfirmationTextParser @Inject constructor() {
         }
         if (dates.isNotEmpty()) return dates
 
+        for (match in ZH_MONTH_DAY_REGEX.findAll(text)) {
+            runCatching {
+                LocalDate.of(
+                    defaultYear,
+                    match.groupValues[1].toInt(),
+                    match.groupValues[2].toInt(),
+                )
+            }.getOrNull()?.let { dates.add(it) }
+        }
+        if (dates.isNotEmpty()) return dates
+
         for (match in EN_DATE_ONLY_REGEX.findAll(text)) {
             val day = match.groupValues[1].toIntOrNull() ?: continue
             val month = parseEnglishMonth(match.groupValues[2]) ?: continue
             val year = match.groupValues[3].toIntOrNull() ?: continue
+            runCatching { LocalDate.of(year, month, day) }
+                .getOrNull()?.let { dates.add(it) }
+        }
+        if (dates.isNotEmpty()) return dates
+
+        for (match in EN_MONTH_DAY_YEAR_REGEX.findAll(text)) {
+            val month = parseEnglishMonth(match.groupValues[1]) ?: continue
+            val day = match.groupValues[2].toIntOrNull() ?: continue
+            val year = match.groupValues[3].toIntOrNull() ?: defaultYear
             runCatching { LocalDate.of(year, month, day) }
                 .getOrNull()?.let { dates.add(it) }
         }
@@ -371,7 +417,10 @@ class BookingConfirmationTextParser @Inject constructor() {
             val parsed = parseCurrencyAndAmount(labeledMatch.groupValues[1], labeledMatch.groupValues[2])
             if (parsed.first != null) return parsed
         }
-        val anyMatch = GENERIC_AMOUNT_REGEX.find(text)
+        val filteredLines = text.lines()
+            .filterNot { line -> BAGGAGE_FEE_DISCLAIMER_REGEX.containsMatchIn(line) }
+            .joinToString("\n")
+        val anyMatch = GENERIC_AMOUNT_REGEX.find(filteredLines)
         if (anyMatch != null) {
             return parseCurrencyAndAmount(anyMatch.groupValues[1], anyMatch.groupValues[2])
         }
@@ -400,8 +449,8 @@ class BookingConfirmationTextParser @Inject constructor() {
         val lines = text.lines()
         var inPassengerSection = false
 
-        for (rawLine in lines) {
-            val line = rawLine.trim()
+        for (i in lines.indices) {
+            val line = lines[i].trim()
             if (line.isBlank()) {
                 if (inPassengerSection && passengers.isNotEmpty()) {
                     inPassengerSection = false
@@ -409,7 +458,59 @@ class BookingConfirmationTextParser @Inject constructor() {
                 continue
             }
 
-            if (PASSENGER_SECTION_HEADER_REGEX.containsMatchIn(line)) {
+            // HK Express "Your Itinerary" renders standalone passenger accordion headers like "MR CHAN TAI MAN"
+            val titledMatch = STANDALONE_TITLED_PASSENGER_REGEX.matchEntire(line)
+            if (titledMatch != null) {
+                val name = titledMatch.groupValues[1].trim()
+                    .replace("/", " ")
+                    .replace(Regex("""\s+"""), " ")
+                if (name.length >= 2 &&
+                    name.uppercase(Locale.US) !in PASSENGER_NOISE_WORDS &&
+                    !PASSENGER_NOISE_LINE_REGEX.containsMatchIn(name)
+                ) {
+                    var blockTier: UoFareTier? = null
+                    var blockBagKg: Int? = null
+                    var scanned = 0
+                    var j = i + 1
+                    while (j < lines.size && scanned < MAX_PASSENGER_BLOCK_SCAN_LINES) {
+                        val blockLine = lines[j].trim()
+                        if (blockLine.isNotEmpty()) {
+                            if (STANDALONE_TITLED_PASSENGER_REGEX.matches(blockLine) ||
+                                PASSENGER_BLOCK_STOP_REGEX.containsMatchIn(blockLine)
+                            ) {
+                                break
+                            }
+                            if (blockTier == null) {
+                                blockTier = detectFareTier(blockLine)
+                            }
+                            val lineBag = extractCheckedBaggageKgFromLine(blockLine)
+                            if (lineBag != null) {
+                                blockBagKg = maxOf(blockBagKg ?: 0, lineBag)
+                            }
+                            scanned++
+                        }
+                        j++
+                    }
+
+                    val tier = detectFareTier(line) ?: blockTier ?: fallbackTier
+                    val bagKg = extractCheckedBaggageKgFromLine(line) ?: blockBagKg ?: when (tier) {
+                        UoFareTier.ESSENTIAL -> 20
+                        UoFareTier.MAX -> 32
+                        UoFareTier.ULTRA_LITE, UoFareTier.LITE -> 0
+                        null -> fallbackBagKg
+                    }
+                    passengers.add(
+                        ParsedPassengerDraft(
+                            name = name,
+                            fareTier = tier,
+                            checkedBagKg = bagKg,
+                        ),
+                    )
+                    continue
+                }
+            }
+
+            if (!PASSENGER_ACTION_LINE_REGEX.containsMatchIn(line) && PASSENGER_SECTION_HEADER_REGEX.containsMatchIn(line)) {
                 inPassengerSection = true
                 // Check inline passenger name on same line e.g. "乘机人: CHAN TAI MAN" or "乘机人：张三"
                 val colonIndex = line.indexOfAny(charArrayOf(':', '：'))
@@ -432,21 +533,37 @@ class BookingConfirmationTextParser @Inject constructor() {
         return passengers.distinctBy { it.name.uppercase(Locale.US) }
     }
 
+    private fun extractCheckedBaggageKgFromLine(line: String): Int? {
+        if (CABIN_BAGGAGE_LINE_REGEX.containsMatchIn(line) && !CHECKED_BAGGAGE_HINT_REGEX.containsMatchIn(line)) {
+            return null
+        }
+        val match = BAGGAGE_KG_REGEX.find(line) ?: return null
+        return match.groupValues[1].toIntOrNull()
+    }
+
     private fun parsePassengerLine(
         line: String,
         fallbackTier: UoFareTier?,
         fallbackBagKg: Int?,
     ): ParsedPassengerDraft? {
-        val cleaned = line.replace(Regex("""^\d+[.)、\s]+"""), "").trim()
+        val cleaned = line
+            .replace(Regex("""^\d+[.)、\s]+"""), "")
+            .replace(Regex("""^(?:Mr|Ms|Mrs|Miss|Mstr|Dr)\.?\s+""", RegexOption.IGNORE_CASE), "")
+            .trim()
         if (cleaned.isBlank()) return null
 
         val nameMatch = PASSENGER_NAME_REGEX.find(cleaned) ?: return null
         val name = nameMatch.groupValues[1].trim()
+            .replace(Regex("""\s+(?:Mr|Ms|Mrs|Miss|Mstr)$""", RegexOption.IGNORE_CASE), "")
+            .replace("/", " ")
             .replace(Regex("""\s+"""), " ")
-        if (name.length < 2 || name.uppercase(Locale.US) in PASSENGER_NOISE_WORDS) return null
+        if (name.length < 2 ||
+            name.uppercase(Locale.US) in PASSENGER_NOISE_WORDS ||
+            PASSENGER_NOISE_LINE_REGEX.containsMatchIn(name)
+        ) return null
 
         val lineTier = detectFareTier(cleaned) ?: fallbackTier
-        val lineBag = extractBaggageKg(cleaned) ?: when (lineTier) {
+        val lineBag = extractCheckedBaggageKgFromLine(cleaned) ?: when (lineTier) {
             UoFareTier.ESSENTIAL -> 20
             UoFareTier.MAX -> 32
             UoFareTier.ULTRA_LITE, UoFareTier.LITE -> 0
@@ -477,35 +594,50 @@ class BookingConfirmationTextParser @Inject constructor() {
     }
 
     companion object {
+        private const val MAX_SEGMENT_LOOKBACK_LINES = 6
         private const val MAX_SEGMENT_LOOKAHEAD_LINES = 8
+        private const val MAX_PASSENGER_BLOCK_SCAN_LINES = 40
         private val ISO_LOCAL_DT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE_TIME
 
         private val LABELED_PNR_REGEX = Regex(
-            """(?:PNR|Booking\s*Ref(?:erence)?|Confirmation\s*(?:Code|No\.?)|预订参考号|預訂參考號|参考号|參考號|订单号|確認碼|预订编号)[\s:：#\-/]*([A-Z0-9]{6})\b""",
+            """(?:PNR|Booking\s*(?:Ref(?:erence)?|Number)|Record\s*Locator|Confirmation\s*(?:Code|No\.?)|预订参考编号|預訂參考編號|预订参考号|預訂參考號|订座编号|訂位編號|订位编号|订单编号|訂單編號|预订编号|預訂編號|参考号|參考號|订单号|確認碼)[\s:：#\-/\r\n]*([A-Z0-9]{6})\b""",
             RegexOption.IGNORE_CASE,
         )
         private val STANDALONE_PNR_REGEX = Regex("""\b([A-Z0-9]{6})\b""")
         private val FLIGHT_NUMBER_REGEX = Regex("""\bUO\s*(\d{2,4})\b""", RegexOption.IGNORE_CASE)
+        private val SEGMENT_HEADER_BOUNDARY_REGEX = Regex(
+            """^(?:去程|出发|出發|回程|第\s*\d+\s*程|Outbound|Return|Inbound|Leg\s*\d+|Flight\s*\d+)""",
+            RegexOption.IGNORE_CASE,
+        )
         private val AIRPORT_PAIR_REGEX = Regex("""\b([A-Z]{3})\s*(?:->|→|–|—|-|至|到|to)\s*([A-Z]{3})\b""")
         private val KNOWN_IATA_TOKEN_REGEX = Regex("""\b([A-Z]{3})\b""")
 
         private val ISO_DATE_TIME_REGEX = Regex("""(\d{4})[-/](\d{1,2})[-/](\d{1,2})[T\s]+(\d{1,2}):(\d{2})""")
         private val ZH_DATE_TIME_REGEX = Regex("""(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?\s+(\d{1,2}):(\d{2})""")
         private val EN_DATE_TIME_REGEX = Regex(
-            """(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})[\s,]+(\d{1,2}):(\d{2})""",
+            """(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*,?\s+(\d{4})[\s,]+(\d{1,2}):(\d{2})""",
             RegexOption.IGNORE_CASE,
         )
         private val ISO_DATE_ONLY_REGEX = Regex("""(\d{4})[-/](\d{1,2})[-/](\d{1,2})""")
         private val ZH_DATE_ONLY_REGEX = Regex("""(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?""")
+        private val ZH_MONTH_DAY_REGEX = Regex("""(\d{1,2})\s*月\s*(\d{1,2})\s*日""")
         private val EN_DATE_ONLY_REGEX = Regex(
-            """(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})""",
+            """(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*,?\s+(\d{4})""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val EN_MONTH_DAY_YEAR_REGEX = Regex(
+            """(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})(?:,?\s+(\d{4}))?""",
             RegexOption.IGNORE_CASE,
         )
         private val TIME_ONLY_REGEX = Regex("""\b([01]?\d|2[0-3]):([0-5]\d)\b""")
 
         private val BAGGAGE_KG_REGEX = Regex("""(\d{1,2})\s*(?:kg|KG|公斤|千克)""", RegexOption.IGNORE_CASE)
+        private val BAGGAGE_FEE_DISCLAIMER_REGEX = Regex(
+            """(?:登机口|登機口|gate|超标|超規|oversized|附加费|附加費)""",
+            RegexOption.IGNORE_CASE,
+        )
         private val LABELED_AMOUNT_REGEX = Regex(
-            """(?:Total\s*Paid|Total\s*Amount|Total|实付总金额|實付總金額|总金额|總金額|合计|合計|实付)[^0-9A-Z¥￥]*(HK\$|HKD|MOP\$|MOP|CNY|RMB|¥|￥)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
+            """(?:Total\s*Paid|Total\s*Amount|Total|实付总金额|實付總金額|总金额|總金額|合计|合計|实付|總計|总计)[^0-9A-Z¥￥]*(HK\$|HKD|MOP\$|MOP|CNY|RMB|¥|￥)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
             RegexOption.IGNORE_CASE,
         )
         private val GENERIC_AMOUNT_REGEX = Regex(
@@ -513,16 +645,85 @@ class BookingConfirmationTextParser @Inject constructor() {
             RegexOption.IGNORE_CASE,
         )
 
+        private val PASSENGER_ACTION_LINE_REGEX = Regex(
+            """^(?:更新|修改|查看|管理)""",
+            RegexOption.IGNORE_CASE,
+        )
         private val PASSENGER_SECTION_HEADER_REGEX = Regex(
-            """(?:乘机人(?:资料|信息)?|乘機人(?:資料|資訊)?|旅客(?:资料|信息|資料|資訊)?|乘客(?:姓名)?|Passengers?(?:\s*Details)?|Travellers?)""",
+            """^(?:乘机人(?:资料|信息|姓名|列表)?|乘機人(?:資料|資訊|姓名|列表)?|旅客(?:资料|信息|資料|資訊|姓名|列表)?|乘客(?:资料|資料|姓名|列表)?|Passengers?(?:\s*Details|\s*Name|\s*List)?|Travellers?|Guests?)(?:\s*[/／\s]\s*(?:Passengers?(?:\s*Details|\s*Name|\s*List)?|Travellers?|Guests?|乘机人|旅客|乘客))?(?:\s*[:：].*|\s*$)""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val STANDALONE_TITLED_PASSENGER_REGEX = Regex(
+            """^(?:MR|MRS|MS|MISS|MSTR|DR|Mr|Mrs|Ms|Miss|Mstr|Dr)\.?\s+([A-Z][A-Za-z'\-/]*(?:\s+[A-Z][A-Za-z'\-/]*){1,5})(?:\s*[\(（][^\)）]*[\)）])?\s*$""",
+        )
+        private val PASSENGER_BLOCK_STOP_REGEX = Regex(
+            """^(?:总计|總計|合计|合計|实付|實付|支付详情|支付詳情|付款方式|付款方法|付款日期|Total\s*Paid|Total\s*Amount|Total\s*[:：]|Payment\s*Details)""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val CABIN_BAGGAGE_LINE_REGEX = Regex(
+            """(?:登机行李|登機行李|随身物品|隨身物品|手提行李|cabin\s*bag|carry[\-\s]?on|personal\s*item)""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val CHECKED_BAGGAGE_HINT_REGEX = Regex(
+            """(?:托运|託運|寄舱|寄艙|checked)""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val PASSENGER_NOISE_LINE_REGEX = Regex(
+            """(?:附加费|附加費|离境税|離境稅|保安费|保安費|建设费|建設費|服务费|服務費|手续费|手續費|税项|稅項|行李|随身物品|隨身物品|票价|票價|总计|總計|支付|付款|币种|幣種|已通过|已通過|客运大楼|客運大樓|航站楼|航站樓|成人|儿童|兒童|婴儿|嬰兒|行程|航班|确认|確認|订单|訂單|Tax|Fee|Charge|Surcharge|Baggage|Cabin|Payment|Total|Confirmed)""",
             RegexOption.IGNORE_CASE,
         )
         private val STOP_SECTION_REGEX = Regex(
-            """^(?:去程|回程|Outbound|Return|Inbound|航班|Flight|实付|Total|温馨提示)""",
+            """^(?:去程|出发|出發|回程|Outbound|Return|Inbound|航班|Flight|实付|总计|總計|支付详情|支付詳情|付款|票价|票價|费用|費用|税项|稅項|Payment|Total|温馨提示|溫馨提示)""",
             RegexOption.IGNORE_CASE,
         )
         private val PASSENGER_NAME_REGEX = Regex(
             """^([A-Z][A-Z/\s]{2,40}|[\u4e00-\u9fa5]{2,8})(?:\s*[\(（\-|]|$)""",
+        )
+
+        private val CITY_NAME_TO_IATA: List<Pair<String, String>> = listOf(
+            "东京成田" to "NRT", "東京成田" to "NRT", "成田" to "NRT", "Narita" to "NRT",
+            "东京羽田" to "HND", "東京羽田" to "HND", "羽田" to "HND", "Haneda" to "HND",
+            "东京" to "NRT", "東京" to "NRT", "Tokyo" to "NRT",
+            "大阪关西" to "KIX", "大阪關西" to "KIX", "关西" to "KIX", "關西" to "KIX", "大阪" to "KIX", "Osaka" to "KIX", "Kansai" to "KIX",
+            "香港" to "HKG", "Hong Kong" to "HKG",
+            "福冈" to "FUK", "福岡" to "FUK", "Fukuoka" to "FUK",
+            "名古屋" to "NGO", "Nagoya" to "NGO",
+            "冲绳" to "OKA", "沖繩" to "OKA", "那霸" to "OKA", "Okinawa" to "OKA",
+            "高松" to "TAK", "Takamatsu" to "TAK",
+            "广岛" to "HIJ", "廣島" to "HIJ", "Hiroshima" to "HIJ",
+            "仙台" to "SDJ", "Sendai" to "SDJ",
+            "静冈" to "FSZ", "靜岡" to "FSZ", "Shizuoka" to "FSZ",
+            "小松" to "KMQ", "Komatsu" to "KMQ",
+            "石垣" to "ISG", "Ishigaki" to "ISG",
+            "首尔" to "ICN", "首爾" to "ICN", "仁川" to "ICN", "Seoul" to "ICN", "Incheon" to "ICN",
+            "釜山" to "PUS", "Busan" to "PUS",
+            "济州" to "CJU", "濟州" to "CJU", "Jeju" to "CJU",
+            "大邱" to "TAE", "Daegu" to "TAE",
+            "台北" to "TPE", "桃园" to "TPE", "桃園" to "TPE", "Taipei" to "TPE",
+            "台中" to "RMQ", "Taichung" to "RMQ",
+            "高雄" to "KHH", "Kaohsiung" to "KHH",
+            "花莲" to "HUN", "花蓮" to "HUN", "Hualien" to "HUN",
+            "素万那普" to "BKK", "素萬那普" to "BKK", "Suvarnabhumi" to "BKK",
+            "廊曼" to "DMK", "Don Mueang" to "DMK",
+            "曼谷" to "BKK", "Bangkok" to "BKK",
+            "清迈" to "CNX", "清邁" to "CNX", "Chiang Mai" to "CNX",
+            "普吉" to "HKT", "布吉" to "HKT", "Phuket" to "HKT",
+            "岘港" to "DAD", "峴港" to "DAD", "Da Nang" to "DAD",
+            "河内" to "HAN", "河內" to "HAN", "Hanoi" to "HAN",
+            "富国岛" to "PQC", "富國島" to "PQC", "Phu Quoc" to "PQC",
+            "马尼拉" to "MNL", "馬尼拉" to "MNL", "Manila" to "MNL",
+            "克拉克" to "CRK", "Clark" to "CRK",
+            "吉隆坡" to "KUL", "Kuala Lumpur" to "KUL",
+            "槟城" to "PEN", "檳城" to "PEN", "Penang" to "PEN",
+            "亚庇" to "BKI", "亞庇" to "BKI", "Kota Kinabalu" to "BKI",
+            "北京" to "PKX", "大兴" to "PKX", "大興" to "PKX", "Beijing" to "PKX",
+            "宁波" to "NGB", "寧波" to "NGB", "Ningbo" to "NGB",
+            "三亚" to "SYX", "三亞" to "SYX", "Sanya" to "SYX",
+            "常州" to "CZX", "Changzhou" to "CZX",
+            "无锡" to "WUX", "無錫" to "WUX", "Wuxi" to "WUX",
+            "义乌" to "YIW", "義烏" to "YIW", "Yiwu" to "YIW",
+            "合肥" to "HFE", "Hefei" to "HFE",
+            "南通" to "NTG", "Nantong" to "NTG",
         )
 
         private val PNR_BLACKLIST = setOf(

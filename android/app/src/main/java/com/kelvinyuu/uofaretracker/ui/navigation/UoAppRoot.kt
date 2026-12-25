@@ -1,6 +1,7 @@
 package com.kelvinyuu.uofaretracker.ui.navigation
 
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +48,7 @@ fun UoAppRoot(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    var fullScreenOverlay by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
 
     // Switch to Deals tab automatically whenever text or image is shared from XHS / WeChat / browser.
     LaunchedEffect(sharedIncomingText, sharedIncomingImageUri) {
@@ -61,9 +66,10 @@ fun UoAppRoot(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -131,12 +137,16 @@ fun UoAppRoot(
             composable(route = UoDestination.Trips.route) {
                 TripsRoute(
                     onOpenUrl = onOpenUrl,
+                    onSetFullScreenOverlay = { fullScreenOverlay = it },
                 )
             }
             composable(route = UoDestination.Settings.route) {
                 SettingsRoute()
             }
         }
+    }
+
+        fullScreenOverlay?.invoke()
     }
 }
 
